@@ -1,0 +1,19 @@
+package com.mapwatch.app
+
+import android.app.Application
+import dagger.hilt.android.HiltAndroidApp
+import org.osmdroid.config.Configuration
+import java.io.File
+
+@HiltAndroidApp
+class MapWatchApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        val osmConfig = Configuration.getInstance()
+        osmConfig.userAgentValue = packageName
+        val basePath = File(cacheDir, "osmdroid")
+        val tileCache = File(basePath, "tiles")
+        osmConfig.osmdroidBasePath = basePath
+        osmConfig.osmdroidTileCache = tileCache
+    }
+}

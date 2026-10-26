@@ -1,0 +1,8 @@
+package com.mapwatch.app.ui.navigation
+
+sealed class NavRoutes(val route: String) {
+    data object Connection : NavRoutes("connection")
+    data object Home : NavRoutes("home")
+    data object Preview : NavRoutes("preview")
+    data object Settings : NavRoutes("settings")
+}
