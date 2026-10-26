@@ -1,4 +1,4 @@
-package com.mapwatch.app.ui.screens.preview
+package com.ammarishfaq.wayglance.ui.screens.preview
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

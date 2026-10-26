@@ -1,4 +1,4 @@
-package com.mapwatch.app
+package com.ammarishfaq.wayglance
 
 import android.app.Application
 import dagger.hilt.android.HiltAndroidApp

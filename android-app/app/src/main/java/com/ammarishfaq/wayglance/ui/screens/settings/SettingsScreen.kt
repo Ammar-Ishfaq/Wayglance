@@ -1,4 +1,4 @@
-package com.mapwatch.app.ui.screens.settings
+package com.ammarishfaq.wayglance.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

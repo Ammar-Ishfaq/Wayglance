@@ -1,4 +1,4 @@
-package com.mapwatch.app.service
+package com.ammarishfaq.wayglance.service
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -8,7 +8,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
-import com.mapwatch.app.R
+import com.ammarishfaq.wayglance.R
 
 class MapWatchService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null

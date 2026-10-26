@@ -6,11 +6,11 @@ plugins {
 }
 
 android {
-    namespace = "com.mapwatch.app"
+    namespace = "com.ammarishfaq.wayglance"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.mapwatch.app"
+        applicationId = "com.ammarishfaq.wayglance"
         minSdk = 24
         targetSdk = 34
         versionCode = 1

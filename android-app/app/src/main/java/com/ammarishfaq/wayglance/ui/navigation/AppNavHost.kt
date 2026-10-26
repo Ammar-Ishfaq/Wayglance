@@ -1,13 +1,13 @@
-package com.mapwatch.app.ui.navigation
+package com.ammarishfaq.wayglance.ui.navigation
 
 import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import com.mapwatch.app.ui.screens.connection.ConnectionScreen
-import com.mapwatch.app.ui.screens.home.HomeScreen
-import com.mapwatch.app.ui.screens.preview.PreviewScreen
-import com.mapwatch.app.ui.screens.settings.SettingsScreen
+import com.ammarishfaq.wayglance.ui.screens.connection.ConnectionScreen
+import com.ammarishfaq.wayglance.ui.screens.home.HomeScreen
+import com.ammarishfaq.wayglance.ui.screens.preview.PreviewScreen
+import com.ammarishfaq.wayglance.ui.screens.settings.SettingsScreen
 
 @Composable
 fun AppNavHost() {

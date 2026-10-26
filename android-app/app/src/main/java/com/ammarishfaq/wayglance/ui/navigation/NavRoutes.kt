@@ -1,4 +1,4 @@
-package com.mapwatch.app.ui.navigation
+package com.ammarishfaq.wayglance.ui.navigation
 
 sealed class NavRoutes(val route: String) {
     data object Connection : NavRoutes("connection")

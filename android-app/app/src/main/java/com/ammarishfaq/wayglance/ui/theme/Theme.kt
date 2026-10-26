@@ -1,4 +1,4 @@
-package com.mapwatch.app.ui.theme
+package com.ammarishfaq.wayglance.ui.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme

@@ -1,4 +1,4 @@
-package com.mapwatch.app.core.common
+package com.ammarishfaq.wayglance.core.common
 
 object Constants {
     const val DEFAULT_WS_PORT = 81
