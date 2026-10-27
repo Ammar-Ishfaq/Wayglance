@@ -5,10 +5,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.ammarishfaq.wayglance.ui.screens.connection.ConnectionScreen
-import com.ammarishfaq.wayglance.ui.screens.demo.DemoScreen
-import com.ammarishfaq.wayglance.ui.screens.home.HomeScreen
-import com.ammarishfaq.wayglance.ui.screens.preview.PreviewScreen
-import com.ammarishfaq.wayglance.ui.screens.settings.SettingsScreen
+import com.ammarishfaq.wayglance.ui.screens.main.MainTabsScreen
 
 @Composable
 fun AppNavHost() {
@@ -16,25 +13,14 @@ fun AppNavHost() {
     NavHost(navController = navController, startDestination = NavRoutes.Connection.route) {
         composable(NavRoutes.Connection.route) {
             ConnectionScreen(
-                onConnected = { navController.navigate(NavRoutes.Home.route) },
-                onSettings = { navController.navigate(NavRoutes.Settings.route) }
+                onConnected = { navController.navigate(NavRoutes.Main.route) {
+                    popUpTo(NavRoutes.Connection.route) { inclusive = true }
+                } },
+                onSettings = { navController.navigate(NavRoutes.Main.route) }
             )
         }
-        composable(NavRoutes.Home.route) {
-            HomeScreen(
-                onPreview = { navController.navigate(NavRoutes.Preview.route) },
-                onSettings = { navController.navigate(NavRoutes.Settings.route) },
-                onDemo = { navController.navigate(NavRoutes.Demo.route) }
-            )
-        }
-        composable(NavRoutes.Preview.route) {
-            PreviewScreen(onBack = { navController.popBackStack() })
-        }
-        composable(NavRoutes.Settings.route) {
-            SettingsScreen(onBack = { navController.popBackStack() })
-        }
-        composable(NavRoutes.Demo.route) {
-            DemoScreen(onBack = { navController.popBackStack() })
+        composable(NavRoutes.Main.route) {
+            MainTabsScreen()
         }
     }
 }
