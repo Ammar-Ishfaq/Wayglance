@@ -21,10 +21,11 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun HomeScreen(
     onPreview: () -> Unit,
-    onSettings: () -> Unit
+    onSettings: () -> Unit,
+    onDemo: () -> Unit
 ) {
     Scaffold(
-        topBar = { TopAppBar(title = { Text("Map Watch") }) }
+        topBar = { TopAppBar(title = { Text("Wayglance") }) }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -36,6 +37,10 @@ fun HomeScreen(
         ) {
             Button(onClick = onPreview, modifier = Modifier.fillMaxWidth()) {
                 Text("Map Preview (128x64)")
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(onClick = onDemo, modifier = Modifier.fillMaxWidth()) {
+                Text("OLED Demo Mode")
             }
             Spacer(modifier = Modifier.height(8.dp))
             Button(onClick = onSettings, modifier = Modifier.fillMaxWidth()) {

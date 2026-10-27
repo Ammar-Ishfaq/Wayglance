@@ -5,6 +5,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.ammarishfaq.wayglance.ui.screens.connection.ConnectionScreen
+import com.ammarishfaq.wayglance.ui.screens.demo.DemoScreen
 import com.ammarishfaq.wayglance.ui.screens.home.HomeScreen
 import com.ammarishfaq.wayglance.ui.screens.preview.PreviewScreen
 import com.ammarishfaq.wayglance.ui.screens.settings.SettingsScreen
@@ -22,7 +23,8 @@ fun AppNavHost() {
         composable(NavRoutes.Home.route) {
             HomeScreen(
                 onPreview = { navController.navigate(NavRoutes.Preview.route) },
-                onSettings = { navController.navigate(NavRoutes.Settings.route) }
+                onSettings = { navController.navigate(NavRoutes.Settings.route) },
+                onDemo = { navController.navigate(NavRoutes.Demo.route) }
             )
         }
         composable(NavRoutes.Preview.route) {
@@ -30,6 +32,9 @@ fun AppNavHost() {
         }
         composable(NavRoutes.Settings.route) {
             SettingsScreen(onBack = { navController.popBackStack() })
+        }
+        composable(NavRoutes.Demo.route) {
+            DemoScreen(onBack = { navController.popBackStack() })
         }
     }
 }

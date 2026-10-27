@@ -5,4 +5,5 @@ sealed class NavRoutes(val route: String) {
     data object Home : NavRoutes("home")
     data object Preview : NavRoutes("preview")
     data object Settings : NavRoutes("settings")
+    data object Demo : NavRoutes("demo")
 }
