@@ -75,6 +75,8 @@ dependencies {
 
     implementation(libs.accompanist.permissions)
     implementation(libs.androidx.datastore.preferences)
+    implementation(libs.play.services.location)
+    implementation(libs.gson)
 
     debugImplementation(libs.androidx.ui.tooling)
 }
