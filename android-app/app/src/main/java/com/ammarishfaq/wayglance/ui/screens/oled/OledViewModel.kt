@@ -9,6 +9,8 @@ import com.ammarishfaq.wayglance.data.render.OffscreenMapRenderer
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import com.ammarishfaq.wayglance.domain.session.NavigationController
 import com.ammarishfaq.wayglance.domain.session.OledPreviewStore
+import android.graphics.Rect
+import org.osmdroid.views.MapView
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -38,6 +40,11 @@ class OledViewModel @Inject constructor(
         renderPreview()
     }
 
+    /** Map screen hands over its live MapView so the OLED frame is a crop of the same map. */
+    fun attachLiveMap(view: MapView, boxProvider: () -> Rect?) = renderer.attachLive(view, boxProvider)
+
+    fun detachLiveMap(view: MapView) = renderer.detachLive(view)
+
     /** Renders locally (without a device) so the preview works even when not connected. */
     fun renderPreview() {
         if (_rendering.value) return
@@ -45,7 +52,11 @@ class OledViewModel @Inject constructor(
             _rendering.value = true
             try {
                 val settings = settingsRepository.current()
-                val bitmap = renderer.render(controller.route.value, controller.currentLocation.value)
+                val bitmap = renderer.render(
+                    controller.route.value,
+                    controller.currentLocation.value,
+                    controller.viewport.value
+                )
                 if (bitmap != null) {
                     val mode = if (settings.ditherMap) {
                         OledBitmapEncoder.Mode.DETAIL

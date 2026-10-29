@@ -62,7 +62,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onGloballyPositioned
+import android.graphics.Rect
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -123,6 +125,7 @@ fun PreviewScreenContent(
     var routeLine by remember { mutableStateOf<Polyline?>(null) }
     var markers by remember { mutableStateOf<List<Marker>>(emptyList()) }
     var frameWidthPx by remember { mutableStateOf(0) }
+    val frameBox = remember { mutableStateOf<Rect?>(null) }
 
     LaunchedEffect(settings.tileUrlTemplate, settings.tileAttribution) {
         mapView.setTileSource(
@@ -249,6 +252,12 @@ fun PreviewScreenContent(
 
     // The frame is fixed on screen, so the OLED follows whatever the map is showing: publish the
     // capture viewport whenever the camera moves or the frame is laid out.
+    // The OLED frame is a crop of this exact map: hand the MapView and the box position to the renderer.
+    DisposableEffect(mapView) {
+        oledViewModel.attachLiveMap(mapView) { frameBox.value }
+        onDispose { oledViewModel.detachLiveMap(mapView) }
+    }
+
     DisposableEffect(mapView, frameWidthPx) {
         val publish = {
             val center = mapView.mapCenter
@@ -296,7 +305,16 @@ fun PreviewScreenContent(
                 .align(Alignment.Center)
                 .fillMaxWidth()
                 .aspectRatio(2f)
-                .onSizeChanged { frameWidthPx = it.width }
+                .onGloballyPositioned { coords ->
+                    frameWidthPx = coords.size.width
+                    val origin = coords.localToRoot(Offset.Zero)
+                    frameBox.value = Rect(
+                        origin.x.toInt(),
+                        origin.y.toInt(),
+                        (origin.x + coords.size.width).toInt(),
+                        (origin.y + coords.size.height).toInt()
+                    )
+                }
                 .border(2.dp, Color(0xFF00C8FF), RoundedCornerShape(4.dp))
         )
 

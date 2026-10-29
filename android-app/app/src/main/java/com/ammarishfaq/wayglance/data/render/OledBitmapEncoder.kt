@@ -10,13 +10,12 @@ import com.ammarishfaq.wayglance.core.common.Constants
  * Converts a colour map bitmap into the 1024-byte, 1-bit XBM frame the NodeMCU expects
  * (`u8g2.drawXBM(0, 0, 128, 64, ...)`).
  *
- * Common steps: center-crop to 2:1 -> scale to 128x64 -> luminance -> optional invert ->
- * 3x3 denoise -> percentile contrast stretch.
+ * Common steps: center-crop to 2:1 -> scale to 128x64 -> luminance -> 3x3 denoise.
  *
  * Two output modes:
- *  - [Mode.CRISP] (default): Otsu threshold. Produces solid land/water masses and thin
- *    linework — no halftone speckle. Best for a map on a small mono OLED.
- *  - [Mode.DETAIL]: Floyd-Steinberg dither. Keeps more tonal detail but looks like dots.
+ *  - [Mode.CRISP] (default): the paper tone is OFF and any departure from it is ON. Roads and
+ *    water become lit lines, independent of the tile's global tone distribution.
+ *  - [Mode.DETAIL]: contrast stretch + Floyd-Steinberg dither. More tones, but looks like dots.
  *
  * The pixel-array helpers are pure so they can be unit tested on the JVM.
  */
@@ -58,20 +57,71 @@ object OledBitmapEncoder {
         denoise: Boolean = true
     ): ByteArray {
         val lum = luminance.copyOf()
-        if (invert) {
-            for (i in lum.indices) lum[i] = 255f - lum[i]
-        }
         if (denoise) {
             // Two passes: one pass leaves 1px urban texture that reads as speckle at 128x64.
             blur3x3(lum, width, height)
             blur3x3(lum, width, height)
         }
-        percentileStretch(lum, lowPercentile = 0.05f, highPercentile = 0.95f)
         return when (mode) {
-            Mode.CRISP -> threshold(lum, width, height)
-            Mode.DETAIL -> dither(lum, width, height)
+            Mode.CRISP -> crisp(lum, width, height, invert)
+            Mode.DETAIL -> {
+                if (invert) for (i in lum.indices) lum[i] = 255f - lum[i]
+                percentileStretch(lum, lowPercentile = 0.05f, highPercentile = 0.95f)
+                dither(lum, width, height)
+            }
         }
     }
+
+    /**
+     * Crisp 1-bit map. The paper (the most common tone) is always OFF and anything that departs
+     * from it is ON, so roads and water show as lit lines on the dark panel regardless of how the
+     * tile's global tones are distributed. Invert=true means dark panel with lit features.
+     */
+    private fun crisp(lum: FloatArray, width: Int, height: Int, invert: Boolean): ByteArray {
+        val out = ByteArray((width * height) / 8)
+        // A map feature is a thin mark that is clearly darker than its own surroundings. Comparing
+        // each pixel to a 7x7 neighbourhood mean removes flat tile texture and leaves roads, water
+        // edges and labels, independent of which tone the whole tile happens to be.
+        val local = localMean(lum, width, height, radius = 3)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val index = y * width + x
+                val isFeature = local[index] - lum[index] >= FEATURE_MARGIN
+                // Dark panel (invert): features lit, paper off. Light panel: paper lit, features off.
+                val lit = if (invert) isFeature else !isFeature
+                if (lit) {
+                    out[index / 8] = (out[index / 8].toInt() or (1 shl (x % 8))).toByte()
+                }
+            }
+        }
+        return out
+    }
+
+    /** Box-mean of each pixel's neighbourhood with the given radius, clamped at the edges. */
+    private fun localMean(lum: FloatArray, width: Int, height: Int, radius: Int): FloatArray {
+        val out = FloatArray(lum.size)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                var sum = 0f
+                var count = 0
+                for (dy in -radius..radius) {
+                    val ny = y + dy
+                    if (ny !in 0 until height) continue
+                    for (dx in -radius..radius) {
+                        val nx = x + dx
+                        if (nx !in 0 until width) continue
+                        sum += lum[ny * width + nx]
+                        count++
+                    }
+                }
+                out[y * width + x] = sum / count
+            }
+        }
+        return out
+    }
+
+    /** Minimum tone departure from paper that counts as a map feature (road, water, label). */
+    private const val FEATURE_MARGIN = 12f
 
     /** 3x3 gaussian (1-2-1) smoothing. Suppresses tile noise that turns into speckle. */
     private fun blur3x3(lum: FloatArray, width: Int, height: Int) {
@@ -143,65 +193,6 @@ object OledBitmapEncoder {
 
         val scale = 255f / (high - low)
         for (i in lum.indices) lum[i] = ((lum[i] - low) * scale).coerceIn(0f, 255f)
-    }
-
-    /** Otsu's method: picks the threshold that best separates the two tone clusters. */
-    private fun otsuThreshold(lum: FloatArray): Float {
-        val histogram = IntArray(256)
-        for (v in lum) histogram[v.coerceIn(0f, 255f).toInt()]++
-        val total = lum.size
-
-        var totalSum = 0.0
-        for (i in 0..255) totalSum += i.toDouble() * histogram[i]
-
-        var backgroundWeight = 0
-        var backgroundSum = 0.0
-        var bestVariance = -1.0
-        var threshold = 0
-
-        for (t in 0..255) {
-            backgroundWeight += histogram[t]
-            if (backgroundWeight == 0) continue
-            val foregroundWeight = total - backgroundWeight
-            if (foregroundWeight == 0) break
-            backgroundSum += t.toDouble() * histogram[t]
-            val backgroundMean = backgroundSum / backgroundWeight
-            val foregroundMean = (totalSum - backgroundSum) / foregroundWeight
-            val diff = backgroundMean - foregroundMean
-            val variance = backgroundWeight.toDouble() * foregroundWeight * diff * diff
-            if (variance > bestVariance) {
-                bestVariance = variance
-                threshold = t
-            }
-        }
-        return threshold.toFloat()
-    }
-
-    private fun threshold(lum: FloatArray, width: Int, height: Int): ByteArray {
-        val out = ByteArray((width * height) / 8)
-        var min = Float.MAX_VALUE
-        var max = -Float.MAX_VALUE
-        for (v in lum) {
-            if (v < min) min = v
-            if (v > max) max = v
-        }
-        if (max - min < 1f) {
-            if (max >= 128f) {
-                for (i in out.indices) out[i] = 0xFF.toByte()
-            }
-            return out
-        }
-
-        val threshold = otsuThreshold(lum)
-        for (y in 0 until height) {
-            for (x in 0 until width) {
-                val index = y * width + x
-                if (lum[index] > threshold) {
-                    out[index / 8] = (out[index / 8].toInt() or (1 shl (x % 8))).toByte()
-                }
-            }
-        }
-        return out
     }
 
     private fun dither(lum: FloatArray, width: Int, height: Int): ByteArray {

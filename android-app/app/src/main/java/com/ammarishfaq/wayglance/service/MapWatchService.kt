@@ -114,7 +114,7 @@ class MapWatchService : Service() {
                 val route = controller.route.value
                 val current = controller.currentLocation.value
                 try {
-                    val bitmap = renderer.render(route, current)
+                    val bitmap = renderer.render(route, current, controller.viewport.value)
                     var frame: ByteArray? = null
                     if (bitmap != null) {
                         val mode = if (settings.ditherMap) {
