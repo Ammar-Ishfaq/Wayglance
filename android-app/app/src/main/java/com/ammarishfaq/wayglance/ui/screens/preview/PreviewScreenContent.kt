@@ -1,9 +1,11 @@
 package com.ammarishfaq.wayglance.ui.screens.preview
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
-import android.location.Location
-import androidx.compose.foundation.background
+import android.os.Looper
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,19 +16,26 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -35,57 +44,62 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.ammarishfaq.wayglance.data.remote.api.OsmApi
-import com.ammarishfaq.wayglance.data.repository.RouteRepositoryImpl
-import com.ammarishfaq.wayglance.domain.model.Place
-import com.ammarishfaq.wayglance.domain.model.Route
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ammarishfaq.wayglance.core.common.Constants
+import com.ammarishfaq.wayglance.data.local.TileSourceFactory
+import com.ammarishfaq.wayglance.service.MapWatchService
+import com.ammarishfaq.wayglance.ui.screens.settings.SettingsViewModel
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
-import org.osmdroid.config.Configuration
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import com.google.android.gms.location.Priority
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
+
+private enum class FieldTarget { START, END }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun PreviewScreenContent() {
+fun PreviewScreenContent(
+    viewModel: MapViewModel = hiltViewModel(),
+    settingsViewModel: SettingsViewModel = hiltViewModel()
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
-    val scope = rememberCoroutineScope()
-    val fusedLocationClient = remember { LocationServices.getFusedLocationProviderClient(context) }
-    val repo = remember { RouteRepositoryImpl(OsmApi()) }
-    
-    val mapView = remember { 
-        Configuration.getInstance().userAgentValue = context.packageName
-        Configuration.getInstance().load(context, context.getSharedPreferences("osmdroid", 0))
-        MapView(context) 
-    }
-    
-    var showDirections by remember { mutableStateOf(false) }
+    val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
+    val active by viewModel.active.collectAsStateWithLifecycle()
+    val status by viewModel.status.collectAsStateWithLifecycle()
+
+    var showSheet by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    var fromText by remember { mutableStateOf("Your location") }
-    var toText by remember { mutableStateOf("") }
-    var searchResults by remember { mutableStateOf<List<Place>>(emptyList()) }
-    var isSearching by remember { mutableStateOf(false) }
-    var currentLocation by remember { mutableStateOf<GeoPoint?>(null) }
-    var route by remember { mutableStateOf<Route?>(null) }
+    var target by remember { mutableStateOf(FieldTarget.END) }
+    var query by remember { mutableStateOf("") }
+
+    val mapView = remember { MapView(context) }
     var routeLine by remember { mutableStateOf<Polyline?>(null) }
-    var isRouting by remember { mutableStateOf(false) }
-    
+    var markers by remember { mutableStateOf<List<Marker>>(emptyList()) }
+
+    LaunchedEffect(settings.tileUrlTemplate, settings.tileAttribution) {
+        mapView.setTileSource(
+            TileSourceFactory.fromTemplate(settings.tileUrlTemplate, settings.tileAttribution)
+        )
+        mapView.invalidate()
+    }
+
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
@@ -100,34 +114,102 @@ fun PreviewScreenContent() {
             mapView.onDetach()
         }
     }
-    
+
+    var granted by remember { mutableStateOf(hasLocationPermission(context)) }
+    val launcher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { granted = hasLocationPermission(context) }
+
     LaunchedEffect(Unit) {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
-            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        ) {
-            try {
-                fusedLocationClient.lastLocation.addOnSuccessListener { location: Location? ->
-                    location?.let {
-                        val gp = GeoPoint(it.latitude, it.longitude)
-                        currentLocation = gp
-                        mapView.controller.setCenter(gp)
-                        mapView.controller.setZoom(17.0)
-                    }
-                }
-            } catch (e: Exception) {}
+        if (!granted) {
+            launcher.launch(
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                )
+            )
         }
     }
-    
-    Box(
-        modifier = Modifier.fillMaxSize()
-    ) {
+
+    val fused = remember { LocationServices.getFusedLocationProviderClient(context) }
+    var centered by remember { mutableStateOf(false) }
+    DisposableEffect(granted) {
+        if (!granted) {
+            onDispose { }
+        } else {
+            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2000L)
+                .setMinUpdateIntervalMillis(1000L)
+                .build()
+            val callback = object : LocationCallback() {
+                override fun onLocationResult(result: LocationResult) {
+                    val location = result.lastLocation ?: return
+                    viewModel.onLocation(location.latitude, location.longitude, location.speed * 3.6, location.bearing)
+                    if (!centered) {
+                        mapView.controller.setZoom(16.0)
+                        mapView.controller.setCenter(GeoPoint(location.latitude, location.longitude))
+                        centered = true
+                    }
+                }
+            }
+            try {
+                fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
+            } catch (e: SecurityException) {
+                // Permission was revoked between check and request.
+            }
+            onDispose { fused.removeLocationUpdates(callback) }
+        }
+    }
+
+    LaunchedEffect(viewModel.route) {
+        val route = viewModel.route
+        routeLine?.let { mapView.overlays.remove(it) }
+        markers.forEach { mapView.overlays.remove(it) }
+        routeLine = null
+        markers = emptyList()
+        if (route != null && route.points.isNotEmpty()) {
+            val line = Polyline().apply {
+                setPoints(route.points.map { GeoPoint(it.lat, it.lon) })
+                outlinePaint.color = android.graphics.Color.BLUE
+                outlinePaint.strokeWidth = 12f
+            }
+            mapView.overlays.add(line)
+            routeLine = line
+
+            val icon = ContextCompat.getDrawable(context, android.R.drawable.ic_menu_mylocation)
+            val startMarker = Marker(mapView).apply {
+                position = GeoPoint(route.points.first().lat, route.points.first().lon)
+                title = "Start"
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                this.icon = icon
+            }
+            val endMarker = Marker(mapView).apply {
+                position = GeoPoint(route.points.last().lat, route.points.last().lon)
+                title = "Destination"
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                this.icon = icon
+            }
+            mapView.overlays.add(startMarker)
+            mapView.overlays.add(endMarker)
+            markers = listOf(startMarker, endMarker)
+
+            mapView.controller.zoomToSpan(
+                route.points.maxOf { it.lat } - route.points.minOf { it.lat },
+                route.points.maxOf { it.lon } - route.points.minOf { it.lon }
+            )
+            val mid = route.points[route.points.size / 2]
+            mapView.controller.animateTo(GeoPoint(mid.lat, mid.lon))
+            mapView.invalidate()
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
         AndroidView(
-            factory = { ctx ->
+            factory = { _ ->
                 mapView.apply {
-                    setTileSource(TileSourceFactory.MAPNIK)
                     setMultiTouchControls(true)
                     isTilesScaledToDpi = true
-                    controller.setZoom(16.0)
+                    setUseDataConnection(true)
+                    controller.setZoom(15.0)
                     controller.setCenter(GeoPoint(31.5204, 74.3587))
                     minZoomLevel = 3.0
                     maxZoomLevel = 19.0
@@ -135,41 +217,116 @@ fun PreviewScreenContent() {
             },
             modifier = Modifier.fillMaxSize()
         )
-        
-        Column(
+
+        Card(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(16.dp)
+                .fillMaxWidth()
+                .padding(16.dp),
+            shape = RoundedCornerShape(20.dp)
         ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { showDirections = true },
-                shape = RoundedCornerShape(24.dp)
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            target = FieldTarget.START
+                            query = ""
+                            showSheet = true
+                        }
                 ) {
                     Icon(Icons.Default.Search, contentDescription = null)
-                    Spacer(modifier = Modifier.padding(8.dp))
-                    Text(if (route == null) "Where to?" else "Route: ${(route!!.distance / 1000).toString().take(4)} km • ${(route!!.duration / 60).toInt()} min")
+                    Spacer(Modifier.width(8.dp))
+                    Text("From: " + (viewModel.start?.displayName?.take(36) ?: "Your location"))
+                }
+                Text(
+                    "To: " + (viewModel.end?.displayName?.take(36) ?: "Tap to choose destination"),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable {
+                            target = FieldTarget.END
+                            query = ""
+                            showSheet = true
+                        }
+                )
+                if (viewModel.routing) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                }
+                viewModel.route?.let { route ->
+                    Text(
+                        "${"%.1f".format(route.distance / 1000)} km • ${(route.duration / 60).toInt()} min",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
+                viewModel.error?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        target = FieldTarget.END
+                        query = ""
+                        showSheet = true
+                    }) { Text("Set route") }
+                    Button(onClick = {
+                        if (active) MapWatchService.stop(context) else MapWatchService.start(context)
+                    }) { Text(if (active) "Stop sending" else "Send to OLED") }
+                }
+                if (status.isNotBlank()) {
+                    Text(
+                        status,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
-        
+
         Column(
             modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(8.dp)
+                .align(Alignment.CenterEnd)
+                .padding(end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text("Map data: © OpenStreetMap contributors")
+            SmallFloatingActionButton(onClick = { mapView.controller.zoomIn() }) {
+                Icon(Icons.Filled.ZoomIn, contentDescription = "Zoom in")
+            }
+            SmallFloatingActionButton(onClick = { mapView.controller.zoomOut() }) {
+                Icon(Icons.Filled.ZoomOut, contentDescription = "Zoom out")
+            }
+            SmallFloatingActionButton(onClick = {
+                mapView.controller.setZoom(Constants.MAP_DEFAULT_ZOOM)
+                val resetPoint = mePoint(viewModel)
+                    ?: viewModel.route?.points?.takeIf { it.isNotEmpty() }?.let { it[it.size / 2] }
+                        ?.let { GeoPoint(it.lat, it.lon) }
+                    ?: GeoPoint(31.5204, 74.3587)
+                mapView.controller.animateTo(resetPoint)
+            }) {
+                Icon(Icons.Filled.CenterFocusStrong, contentDescription = "Default zoom")
+            }
+            SmallFloatingActionButton(
+                onClick = { mePoint(viewModel)?.let { mapView.controller.animateTo(it) } }
+            ) {
+                Icon(Icons.Filled.MyLocation, contentDescription = "Locate me")
+            }
         }
+
+        Text(
+            "Map data: © OpenStreetMap contributors",
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(8.dp),
+            style = MaterialTheme.typography.labelSmall
+        )
     }
-    
-    if (showDirections) {
+
+    if (showSheet) {
         ModalBottomSheet(
-            onDismissRequest = { showDirections = false },
+            onDismissRequest = { showSheet = false },
             sheetState = sheetState
         ) {
             Column(
@@ -178,81 +335,59 @@ fun PreviewScreenContent() {
                     .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text("Directions", style = MaterialTheme.typography.titleLarge)
-                OutlinedTextField(
-                    value = fromText,
-                    onValueChange = { fromText = it },
-                    label = { Text("From") },
-                    modifier = Modifier.fillMaxWidth(),
-                    readOnly = true
+                Text(
+                    if (target == FieldTarget.START) "Choose start" else "Choose destination",
+                    style = MaterialTheme.typography.titleLarge
                 )
+                if (target == FieldTarget.START) {
+                    OutlinedButton(
+                        onClick = {
+                            viewModel.useMyLocationAsStart()
+                            showSheet = false
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Use my location") }
+                }
                 OutlinedTextField(
-                    value = toText,
-                    onValueChange = { 
-                        toText = it
-                        if (it.length > 2) {
-                            scope.launch {
-                                isSearching = true
-                                delay(300)
-                                searchResults = repo.searchPlaces(it)
-                                isSearching = false
-                            }
-                        } else {
-                            searchResults = emptyList()
-                        }
+                    value = query,
+                    onValueChange = {
+                        query = it
+                        viewModel.search(it)
                     },
-                    label = { Text("To") },
+                    label = { Text("Search a place") },
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (isSearching) {
-                    CircularProgressIndicator(modifier = Modifier.align(Alignment.CenterHorizontally))
+                if (viewModel.searching) {
+                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
-                LazyColumn(modifier = Modifier.height(200.dp)) {
-                    items(searchResults) { place ->
+                LazyColumn(modifier = Modifier.height(240.dp)) {
+                    items(viewModel.results) { place ->
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 4.dp)
                                 .clickable {
-                                    scope.launch {
-                                        isRouting = true
-                                        val start = currentLocation ?: GeoPoint(31.5204, 74.3587)
-                                        route = repo.getRoute(start.latitude, start.longitude, place.lat, place.lon)
-                                        route?.let { r ->
-                                            routeLine?.let { mapView.overlays.remove(it) }
-                                            routeLine = Polyline().apply {
-                                                setPoints(r.points.map { GeoPoint(it.lat, it.lon) })
-                                                outlinePaint.color = android.graphics.Color.BLUE
-                                                outlinePaint.strokeWidth = 12f
-                                            }
-                                            mapView.overlays.add(routeLine)
-                                            mapView.invalidate()
-                                            if (r.points.isNotEmpty()) {
-                                                mapView.controller.zoomToSpan(
-                                                    (r.points.maxOf { it.lat } - r.points.minOf { it.lat }),
-                                                    (r.points.maxOf { it.lon } - r.points.minOf { it.lon })
-                                                )
-                                                mapView.controller.animateTo(GeoPoint(r.points[r.points.size/2].lat, r.points[r.points.size/2].lon))
-                                            }
-                                        }
-                                        isRouting = false
-                                        showDirections = false
-                                    }
+                                    if (target == FieldTarget.START) viewModel.chooseStart(place)
+                                    else viewModel.chooseEnd(place)
+                                    showSheet = false
                                 }
                         ) {
                             Text(place.displayName, modifier = Modifier.padding(12.dp), maxLines = 2)
                         }
                     }
                 }
-                if (isRouting) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator()
-                        Spacer(modifier = Modifier.padding(8.dp))
-                        Text("Calculating route...")
-                    }
-                }
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(Modifier.height(16.dp))
             }
         }
     }
 }
+
+private fun mePoint(viewModel: MapViewModel): GeoPoint? {
+    val lat = viewModel.currentLat
+    val lon = viewModel.currentLon
+    return if (lat != null && lon != null) GeoPoint(lat, lon) else null
+}
+
+private fun hasLocationPermission(context: Context): Boolean =
+    ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED

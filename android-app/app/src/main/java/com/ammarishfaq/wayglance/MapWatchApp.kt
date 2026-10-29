@@ -10,6 +10,7 @@ class MapWatchApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val osmConfig = Configuration.getInstance()
+        osmConfig.load(this, getSharedPreferences("osmdroid", 0))
         osmConfig.userAgentValue = packageName
         val basePath = File(cacheDir, "osmdroid")
         val tileCache = File(basePath, "tiles")

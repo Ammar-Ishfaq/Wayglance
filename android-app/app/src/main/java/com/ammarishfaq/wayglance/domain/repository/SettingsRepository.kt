@@ -1,0 +1,19 @@
+package com.ammarishfaq.wayglance.domain.repository
+
+import com.ammarishfaq.wayglance.domain.model.AppSettings
+import com.ammarishfaq.wayglance.domain.model.ThemeMode
+import kotlinx.coroutines.flow.Flow
+
+interface SettingsRepository {
+    val settings: Flow<AppSettings>
+
+    suspend fun current(): AppSettings
+    suspend fun setThemeMode(mode: ThemeMode)
+    suspend fun setDevice(host: String, port: Int)
+    suspend fun setTileSource(urlTemplate: String, attribution: String)
+    suspend fun setGeocodeBaseUrl(url: String)
+    suspend fun setRouteBaseUrl(url: String)
+    suspend fun setUserAgent(userAgent: String)
+    suspend fun setInvertDither(invert: Boolean)
+    suspend fun setAutoSend(autoSend: Boolean)
+}

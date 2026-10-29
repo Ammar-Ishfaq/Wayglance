@@ -1,0 +1,16 @@
+package com.ammarishfaq.wayglance.domain.model
+
+import com.ammarishfaq.wayglance.core.common.Constants
+
+data class AppSettings(
+    val themeMode: ThemeMode = ThemeMode.SYSTEM,
+    val deviceHost: String = "192.168.1.100",
+    val devicePort: Int = Constants.DEFAULT_WS_PORT,
+    val tileUrlTemplate: String = Constants.DEFAULT_TILE_URL_TEMPLATE,
+    val tileAttribution: String = Constants.ATTRIBUTION,
+    val geocodeBaseUrl: String = Constants.DEFAULT_GEOCODE_BASE_URL,
+    val routeBaseUrl: String = Constants.DEFAULT_ROUTE_BASE_URL,
+    val userAgent: String = Constants.DEFAULT_USER_AGENT,
+    val invertDither: Boolean = true,
+    val autoSend: Boolean = true
+)

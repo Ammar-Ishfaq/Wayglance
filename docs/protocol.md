@@ -31,8 +31,13 @@ Sent as WebSocket text frames for fallback/simple UI.
 ## 2) Map Bitmap (Binary) - Recommended for "preview" look
 Send as WebSocket binary frame. Android renders OSM (OSMDroid) cropped to OLED size, dithers to 1-bit, sends bitmap.
 
+> **Implementation note:** the Android app currently sends **Option A** (raw 1024-byte XBM for 128×64).
+
 ### Option A: Raw 1-bit XBM bytes (efficient)
 Send exactly `(128*64)/8 = 1024` bytes for 128x64.
+
+> Byte layout: LSB-first, row-major. Pixel (x, y) sets bit `x % 8` of byte `y*16 + x/8`,
+> where bit value 1 = pixel on. This is exactly what `u8g2.drawXBM(0,0,128,64,...)` expects.
 
 ### Option B: Header + raw bytes (more flexible)
 ```

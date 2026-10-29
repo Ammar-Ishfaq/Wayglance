@@ -55,7 +55,8 @@ class RouteRepositoryImpl(private val api: OsmApi) : RouteRepository {
                             distance = step.get("distance").asDouble,
                             duration = step.get("duration").asDouble,
                             name = step.get("name")?.asString ?: "",
-                            maneuver = maneuver.get("type")?.asString ?: ""
+                            maneuver = maneuver.get("type")?.asString ?: "",
+                            maneuverModifier = maneuver.get("modifier")?.asString ?: ""
                         )
                     )
                 }

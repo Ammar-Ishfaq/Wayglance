@@ -4,5 +4,27 @@ object Constants {
     const val DEFAULT_WS_PORT = 81
     const val OLED_WIDTH = 128
     const val OLED_HEIGHT = 64
+    const val OLED_FRAME_BYTES = (OLED_WIDTH * OLED_HEIGHT) / 8
+
+    const val SNAPSHOT_WIDTH = 256
+    const val SNAPSHOT_HEIGHT = 128
+
+    const val MAP_DEFAULT_ZOOM = 16.0
+
     const val MAP_UPDATE_THROTTLE_MS = 3000L
+    const val NAV_TEXT_INTERVAL_MS = 4000L
+    const val SNAPSHOT_TIMEOUT_MS = 8000L
+
+    const val RECONNECT_BASE_DELAY_MS = 1000L
+    const val RECONNECT_MAX_DELAY_MS = 15000L
+
+    const val ATTRIBUTION = "© OpenStreetMap contributors"
+
+    // DEV-ONLY public endpoints. These servers are NOT licensed for production or
+    // commercial traffic (see docs/COMMERCIAL_SAFETY.md). Configure your own
+    // self-hosted or licensed endpoints in Settings before shipping.
+    const val DEFAULT_TILE_URL_TEMPLATE = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    const val DEFAULT_GEOCODE_BASE_URL = "https://nominatim.openstreetmap.org"
+    const val DEFAULT_ROUTE_BASE_URL = "https://router.project-osrm.org"
+    const val DEFAULT_USER_AGENT = "Wayglance/1.0"
 }

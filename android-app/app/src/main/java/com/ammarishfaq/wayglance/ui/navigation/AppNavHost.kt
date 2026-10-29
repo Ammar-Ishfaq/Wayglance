@@ -13,10 +13,11 @@ fun AppNavHost() {
     NavHost(navController = navController, startDestination = NavRoutes.Connection.route) {
         composable(NavRoutes.Connection.route) {
             ConnectionScreen(
-                onConnected = { navController.navigate(NavRoutes.Main.route) {
-                    popUpTo(NavRoutes.Connection.route) { inclusive = true }
-                } },
-                onSettings = { navController.navigate(NavRoutes.Main.route) }
+                onEnter = {
+                    navController.navigate(NavRoutes.Main.route) {
+                        popUpTo(NavRoutes.Connection.route) { inclusive = true }
+                    }
+                }
             )
         }
         composable(NavRoutes.Main.route) {

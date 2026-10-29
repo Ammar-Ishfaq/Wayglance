@@ -10,7 +10,8 @@ data class RouteStep(
     val distance: Double,
     val duration: Double,
     val name: String,
-    val maneuver: String
+    val maneuver: String,
+    val maneuverModifier: String
 )
 
 data class Route(

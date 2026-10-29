@@ -83,3 +83,63 @@ fun DemoScreenContent() {
         Text("© OpenStreetMap contributors", fontSize = 10.sp, color = Color.Gray)
     }
 }
+
+@Composable
+fun MapViewDemo() {
+    Box(
+        modifier = Modifier
+            .size(504.dp, 248.dp)
+            .drawBehind {
+                val gridColor = Color(0xFF00FF00)
+                drawLine(gridColor, Offset(0f, 124f), Offset(504f, 124f), strokeWidth = 3f)
+                drawLine(gridColor, Offset(252f, 0f), Offset(252f, 248f), strokeWidth = 3f)
+                drawLine(gridColor, Offset(100f, 60f), Offset(400f, 180f), strokeWidth = 2f)
+                drawRect(Color(0xFF00FF00).copy(alpha = 0.3f), Offset(50f, 30f), Size(60f, 40f))
+                drawRect(Color(0xFF00FF00).copy(alpha = 0.3f), Offset(350f, 150f), Size(80f, 60f))
+                drawCircle(Color(0xFF00FF00), radius = 6f, center = Offset(252f, 124f))
+            }
+    )
+}
+
+@Composable
+fun TextNavDemo() {
+    Column(
+        modifier = Modifier
+            .size(504.dp, 248.dp)
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.width(488.dp)) {
+            Text("52 km/h", color = Color(0xFF00FF00), fontFamily = FontFamily.Monospace, fontSize = 20.sp)
+            Text("87° NE", color = Color(0xFF00FF00), fontFamily = FontFamily.Monospace, fontSize = 20.sp)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+            Text("150 m", color = Color(0xFF00FF00), fontFamily = FontFamily.Monospace, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("← LEFT", color = Color(0xFF00FF00), fontFamily = FontFamily.Monospace, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(modifier = Modifier.height(20.dp))
+        Text("Main Street", color = Color(0xFF00FF00), fontFamily = FontFamily.Monospace, fontSize = 24.sp)
+        Text("Next: Oak Avenue", color = Color(0xFF00FF00), fontFamily = FontFamily.Monospace, fontSize = 18.sp)
+    }
+}
+
+@Composable
+fun MapWithOverlayDemo() {
+    Box(
+        modifier = Modifier
+            .size(504.dp, 248.dp)
+            .drawBehind {
+                val gridColor = Color(0xFF00FF00)
+                drawLine(gridColor, Offset(0f, 124f), Offset(504f, 124f), strokeWidth = 3f)
+                drawLine(gridColor, Offset(252f, 0f), Offset(350f, 124f), strokeWidth = 3f)
+                drawCircle(Color(0xFF00FF00), radius = 6f, center = Offset(252f, 124f))
+            }
+    ) {
+        Column(modifier = Modifier.padding(8.dp)) {
+            Text("← 150m", color = Color(0xFF00FF00), fontFamily = FontFamily.Monospace, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Spacer(modifier = Modifier.height(160.dp))
+            Text("Main St", color = Color(0xFF00FF00), fontFamily = FontFamily.Monospace, fontSize = 18.sp)
+            Text("52 km/h", color = Color(0xFF00FF00), fontFamily = FontFamily.Monospace, fontSize = 16.sp)
+        }
+    }
+}
