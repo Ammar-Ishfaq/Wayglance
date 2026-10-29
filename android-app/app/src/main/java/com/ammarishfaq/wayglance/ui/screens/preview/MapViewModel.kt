@@ -1,0 +1,97 @@
+package com.ammarishfaq.wayglance.ui.screens.preview
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ammarishfaq.wayglance.domain.model.Place
+import com.ammarishfaq.wayglance.domain.model.Route
+import com.ammarishfaq.wayglance.domain.nav.NavPosition
+import com.ammarishfaq.wayglance.domain.session.NavigationController
+import com.ammarishfaq.wayglance.domain.usecase.GetRouteUseCase
+import com.ammarishfaq.wayglance.domain.usecase.SearchPlacesUseCase
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class MapViewModel @Inject constructor(
+    private val getRoute: GetRouteUseCase,
+    private val searchPlaces: SearchPlacesUseCase,
+    private val controller: NavigationController
+) : ViewModel() {
+
+    var start by mutableStateOf<Place?>(null)
+        private set
+    var end by mutableStateOf<Place?>(null)
+        private set
+    var route by mutableStateOf<Route?>(null)
+        private set
+    var results by mutableStateOf<List<Place>>(emptyList())
+        private set
+    var searching by mutableStateOf(false)
+        private set
+    var routing by mutableStateOf(false)
+        private set
+    var error by mutableStateOf<String?>(null)
+        private set
+    var currentLat by mutableStateOf<Double?>(null)
+        private set
+    var currentLon by mutableStateOf<Double?>(null)
+        private set
+
+    val active: StateFlow<Boolean> = controller.active
+    val status: StateFlow<String> = controller.statusText
+
+    fun onLocation(lat: Double, lon: Double, speedKmh: Double, heading: Float) {
+        currentLat = lat
+        currentLon = lon
+        controller.updateLocation(NavPosition(lat, lon, speedKmh, heading))
+    }
+
+    fun search(query: String) {
+        if (query.length < 3) {
+            results = emptyList()
+            return
+        }
+        viewModelScope.launch {
+            searching = true
+            results = runCatching { searchPlaces(query) }.getOrDefault(emptyList())
+            searching = false
+        }
+    }
+
+    fun chooseStart(place: Place) {
+        start = place
+        recompute()
+    }
+
+    fun chooseEnd(place: Place) {
+        end = place
+        recompute()
+    }
+
+    fun useMyLocationAsStart() {
+        start = null
+        recompute()
+    }
+
+    fun recompute() {
+        val from = startPoint() ?: return
+        val to = end ?: return
+        viewModelScope.launch {
+            routing = true
+            error = null
+            val result = runCatching { getRoute(from.first, from.second, to.lat, to.lon) }.getOrNull()
+            route = result
+            if (result == null) error = "Could not calculate a route"
+            controller.setRoute(result, start, to)
+            routing = false
+        }
+    }
+
+    private fun startPoint(): Pair<Double, Double>? =
+        start?.let { it.lat to it.lon } ?: currentLat?.let { lat -> currentLon?.let { lon -> lat to lon } }
+}

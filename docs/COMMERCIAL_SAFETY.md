@@ -14,8 +14,20 @@ Map Watch is designed for commercial use with OpenStreetMap (OSM). Avoid Google 
 ## ODbL Notes (summary)
 ODbL allows commercial use, but if you distribute OSM data or derivative databases, you must share-alike and attribute. Rendering maps in-app is generally fine if you follow attribution; consult a lawyer for your specific use case.
 
+## Endpoints (must be replaced before shipping)
+The app ships with **DEV-ONLY** defaults pointing at public servers. None of these are licensed for
+production or commercial traffic:
+- Tiles: `https://tile.openstreetmap.org/{z}/{x}/{y}.png` — OSM tile usage policy forbids heavy/commercial use.
+- Geocoding: `https://nominatim.openstreetmap.org` — usage policy forbids heavy/commercial use.
+- Routing: `https://router.project-osrm.org` — a demo server, not for production.
+
+Configure a compliant replacement in the app (Settings → Endpoints): a licensed tile provider
+(MapTiler, Thunderforest, Stadia, …) or your own tile server; a self-hosted Nominatim; and a
+self-hosted OSRM (or Valhalla/GraphHopper with an adapter).
+
 ## Checklist
-- [ ] Attribution visible in app
-- [ ] No Google Maps code/deps
-- [ ] Routing uses OSM-based source
-- [ ] All third-party deps license-reviewed
+- [x] Attribution visible in app (map + Settings)
+- [x] No Google Maps code/deps
+- [x] Routing uses an OSM-based source (configurable, OSRM-compatible)
+- [x] Third-party deps license-reviewed (OSMDroid/OkHttp/Gson/Hilt/Compose — Apache-2.0/MIT)
+- [ ] Public dev endpoints replaced with self-hosted / licensed endpoints before release
