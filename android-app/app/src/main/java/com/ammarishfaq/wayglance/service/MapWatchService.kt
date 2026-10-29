@@ -22,6 +22,7 @@ import com.ammarishfaq.wayglance.domain.nav.NavFrameBuilder
 import com.ammarishfaq.wayglance.domain.nav.NavPosition
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import com.ammarishfaq.wayglance.domain.session.NavigationController
+import com.ammarishfaq.wayglance.domain.session.OledPreviewStore
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -46,6 +47,7 @@ class MapWatchService : Service() {
     @Inject lateinit var renderer: OffscreenMapRenderer
     @Inject lateinit var navFrameBuilder: NavFrameBuilder
     @Inject lateinit var settingsRepository: SettingsRepository
+    @Inject lateinit var previewStore: OledPreviewStore
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var loopJob: Job? = null
@@ -113,17 +115,28 @@ class MapWatchService : Service() {
                 val current = controller.currentLocation.value
                 try {
                     val bitmap = renderer.render(route, current)
+                    var frame: ByteArray? = null
                     if (bitmap != null) {
-                        val frame = OledBitmapEncoder.encode(bitmap, settings.invertDither)
+                        val mode = if (settings.ditherMap) {
+                            OledBitmapEncoder.Mode.DETAIL
+                        } else {
+                            OledBitmapEncoder.Mode.CRISP
+                        }
+                        frame = OledBitmapEncoder.encode(bitmap, settings.invertDither, mode)
                         socket.sendBinary(frame)
                     }
+                    var instruction = ""
                     if (route != null) {
                         navFrameBuilder.compute(route, current)?.let { info ->
                             socket.sendText(navFrameBuilder.toJson(info, current))
                             controller.setStatus(info.instruction)
+                            instruction = info.instruction
                         }
                     } else {
                         controller.setStatus("Set a route to send navigation info")
+                    }
+                    if (frame != null) {
+                        previewStore.publish(frame, instruction)
                     }
                 } catch (t: Throwable) {
                     controller.setStatus("Render failed: ${t.message}")

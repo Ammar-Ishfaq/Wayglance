@@ -47,5 +47,7 @@ class SettingsViewModel @Inject constructor(
 
     fun setInvertDither(invert: Boolean) = viewModelScope.launch { settingsRepository.setInvertDither(invert) }
 
+    fun setDitherMap(dither: Boolean) = viewModelScope.launch { settingsRepository.setDitherMap(dither) }
+
     fun setAutoSend(autoSend: Boolean) = viewModelScope.launch { settingsRepository.setAutoSend(autoSend) }
 }

@@ -1,0 +1,65 @@
+package com.ammarishfaq.wayglance.ui.screens.oled
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.ammarishfaq.wayglance.data.remote.ws.ConnectionState
+import com.ammarishfaq.wayglance.data.remote.ws.DeviceSocket
+import com.ammarishfaq.wayglance.data.render.OledBitmapEncoder
+import com.ammarishfaq.wayglance.data.render.OffscreenMapRenderer
+import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
+import com.ammarishfaq.wayglance.domain.session.NavigationController
+import com.ammarishfaq.wayglance.domain.session.OledPreviewStore
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+@HiltViewModel
+class OledViewModel @Inject constructor(
+    private val previewStore: OledPreviewStore,
+    private val renderer: OffscreenMapRenderer,
+    private val settingsRepository: SettingsRepository,
+    private val controller: NavigationController,
+    socket: DeviceSocket
+) : ViewModel() {
+
+    val frame: StateFlow<ByteArray?> = previewStore.frame
+    val instruction: StateFlow<String> = previewStore.instruction
+    val updatedAt: StateFlow<Long> = previewStore.updatedAt
+    val connection: StateFlow<ConnectionState> = socket.state
+
+    private val _rendering = MutableStateFlow(false)
+    val rendering: StateFlow<Boolean> = _rendering.asStateFlow()
+
+    init {
+        // Show something immediately rather than an empty panel.
+        renderPreview()
+    }
+
+    /** Renders locally (without a device) so the preview works even when not connected. */
+    fun renderPreview() {
+        if (_rendering.value) return
+        viewModelScope.launch {
+            _rendering.value = true
+            try {
+                val settings = settingsRepository.current()
+                val bitmap = renderer.render(controller.route.value, controller.currentLocation.value)
+                if (bitmap != null) {
+                    val mode = if (settings.ditherMap) {
+                        OledBitmapEncoder.Mode.DETAIL
+                    } else {
+                        OledBitmapEncoder.Mode.CRISP
+                    }
+                    previewStore.publish(
+                        OledBitmapEncoder.encode(bitmap, settings.invertDither, mode),
+                        controller.statusText.value
+                    )
+                }
+            } finally {
+                _rendering.value = false
+            }
+        }
+    }
+}

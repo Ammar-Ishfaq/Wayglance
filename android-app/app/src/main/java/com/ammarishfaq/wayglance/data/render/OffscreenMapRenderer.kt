@@ -16,6 +16,8 @@ import com.ammarishfaq.wayglance.domain.nav.NavPosition
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -45,9 +47,12 @@ class OffscreenMapRenderer @Inject constructor(
     private var tileKey: String? = null
     private var navOverlay: NavPreviewOverlay? = null
 
-    suspend fun render(route: Route?, current: NavPosition?): Bitmap? {
+    /** The MapView and its overlays are shared with the UI preview, so serialize renders. */
+    private val mutex = Mutex()
+
+    suspend fun render(route: Route?, current: NavPosition?): Bitmap? = mutex.withLock {
         val settings = settingsRepository.current()
-        return withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main) {
             try {
                 renderMapView(route, current, settings)
             } catch (t: Throwable) {

@@ -35,7 +35,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ammarishfaq.wayglance.data.remote.ws.ConnectionState
 import com.ammarishfaq.wayglance.ui.screens.connection.ConnectionViewModel
-import com.ammarishfaq.wayglance.ui.screens.demo.DemoScreenContent
+import com.ammarishfaq.wayglance.ui.screens.oled.OledPreviewScreenContent
 import com.ammarishfaq.wayglance.ui.screens.preview.PreviewScreenContent
 import com.ammarishfaq.wayglance.ui.screens.settings.SettingsScreenContent
 
@@ -48,7 +48,7 @@ fun MainTabsScreen(
     val state by connectionViewModel.state.collectAsStateWithLifecycle()
     val tabs = listOf(
         "Map" to Icons.Default.Home,
-        "OLED Demo" to Icons.Default.Info,
+        "OLED" to Icons.Default.Info,
         "Settings" to Icons.Default.Settings
     )
 
@@ -79,7 +79,7 @@ fun MainTabsScreen(
         ) {
             when (selectedTab) {
                 0 -> PreviewScreenContent()
-                1 -> DemoScreenContent()
+                1 -> OledPreviewScreenContent()
                 2 -> SettingsScreenContent()
             }
         }

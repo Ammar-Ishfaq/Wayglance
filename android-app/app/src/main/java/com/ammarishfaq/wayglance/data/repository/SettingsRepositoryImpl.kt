@@ -46,6 +46,10 @@ class SettingsRepositoryImpl @Inject constructor(
         prefs.setInvertDither(invert)
     }
 
+    override suspend fun setDitherMap(dither: Boolean) {
+        prefs.setDitherMap(dither)
+    }
+
     override suspend fun setAutoSend(autoSend: Boolean) {
         prefs.setAutoSend(autoSend)
     }

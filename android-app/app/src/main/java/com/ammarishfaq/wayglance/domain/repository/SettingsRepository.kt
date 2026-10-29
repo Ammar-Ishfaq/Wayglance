@@ -15,6 +15,7 @@ interface SettingsRepository {
     suspend fun setRouteBaseUrl(url: String)
     suspend fun setUserAgent(userAgent: String)
     suspend fun setInvertDither(invert: Boolean)
+    suspend fun setDitherMap(dither: Boolean)
     suspend fun setAutoSend(autoSend: Boolean)
     suspend fun setOnboardingCompleted(completed: Boolean)
 }

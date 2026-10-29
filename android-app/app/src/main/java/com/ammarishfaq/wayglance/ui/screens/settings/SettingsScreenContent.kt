@@ -110,6 +110,20 @@ fun SettingsScreenContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
+                Text("Dither map (detail)", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Off = crisp solids and lines. On = Floyd-Steinberg dither: more tones but looks like dots.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = settings.ditherMap, onCheckedChange = { viewModel.setDitherMap(it) })
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
                 Text("Auto-send while navigating", style = MaterialTheme.typography.bodyMedium)
                 Text(
                     "Keeps pushing frames to the OLED while the app is in the background.",
