@@ -6,8 +6,12 @@ import android.content.pm.PackageManager
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -47,6 +51,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -58,7 +66,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ammarishfaq.wayglance.core.common.Constants
 import com.ammarishfaq.wayglance.data.local.TileSourceFactory
+import com.ammarishfaq.wayglance.data.render.OledCapture
+import com.ammarishfaq.wayglance.domain.nav.NavPosition
 import com.ammarishfaq.wayglance.service.MapWatchService
+import com.ammarishfaq.wayglance.ui.screens.oled.OledViewModel
+import com.ammarishfaq.wayglance.ui.screens.oled.PanelOff
+import com.ammarishfaq.wayglance.ui.screens.oled.frameToImageBitmap
 import com.ammarishfaq.wayglance.ui.screens.settings.SettingsViewModel
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -68,6 +81,7 @@ import com.google.android.gms.location.Priority
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
 
 private enum class FieldTarget { START, END }
@@ -76,13 +90,16 @@ private enum class FieldTarget { START, END }
 @Composable
 fun PreviewScreenContent(
     viewModel: MapViewModel = hiltViewModel(),
-    settingsViewModel: SettingsViewModel = hiltViewModel()
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
+    oledViewModel: OledViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     val active by viewModel.active.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val frame by oledViewModel.frame.collectAsStateWithLifecycle()
+    val oledBitmap = remember(frame) { frame?.let { frameToImageBitmap(it) } }
 
     var showSheet by remember { mutableStateOf(false) }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -92,6 +109,7 @@ fun PreviewScreenContent(
     val mapView = remember { MapView(context) }
     var routeLine by remember { mutableStateOf<Polyline?>(null) }
     var markers by remember { mutableStateOf<List<Marker>>(emptyList()) }
+    var captureRect by remember { mutableStateOf<Polygon?>(null) }
 
     LaunchedEffect(settings.tileUrlTemplate, settings.tileAttribution) {
         mapView.setTileSource(
@@ -200,6 +218,37 @@ fun PreviewScreenContent(
             mapView.controller.animateTo(GeoPoint(mid.lat, mid.lon))
             mapView.invalidate()
         }
+    }
+
+    // Show which slice of the map is captured for the OLED, and keep the inset frame in sync.
+    LaunchedEffect(viewModel.route, viewModel.currentLat, viewModel.currentLon) {
+        val route = viewModel.route
+        val position = viewModel.currentLat?.let { lat ->
+            viewModel.currentLon?.let { lon -> NavPosition(lat, lon, 0.0, 0f) }
+        }
+        val (centerLat, centerLon) = OledCapture.center(route, position)
+        val bounds = OledCapture.bounds(centerLat, centerLon, OledCapture.zoom(route, position))
+
+        captureRect?.let { mapView.overlays.remove(it) }
+        val rect = Polygon().apply {
+            setPoints(
+                listOf(
+                    GeoPoint(bounds.north, bounds.west),
+                    GeoPoint(bounds.north, bounds.east),
+                    GeoPoint(bounds.south, bounds.east),
+                    GeoPoint(bounds.south, bounds.west)
+                )
+            )
+            fillPaint.color = 0x2200C8FF
+            outlinePaint.color = 0xFF00C8FF.toInt()
+            outlinePaint.strokeWidth = 6f
+            title = "OLED capture area"
+        }
+        mapView.overlays.add(rect)
+        captureRect = rect
+        mapView.invalidate()
+
+        oledViewModel.renderPreview()
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -312,6 +361,40 @@ fun PreviewScreenContent(
                 onClick = { mePoint(viewModel)?.let { mapView.controller.animateTo(it) } }
             ) {
                 Icon(Icons.Filled.MyLocation, contentDescription = "Locate me")
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(16.dp),
+            horizontalAlignment = Alignment.End
+        ) {
+            Text("OLED view", style = MaterialTheme.typography.labelSmall)
+            Box(
+                modifier = Modifier
+                    .width(168.dp)
+                    .aspectRatio(2f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(PanelOff)
+                    .border(2.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
+            ) {
+                val preview = oledBitmap
+                if (preview != null) {
+                    Image(
+                        bitmap = preview,
+                        contentDescription = "OLED frame preview",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.FillBounds,
+                        filterQuality = FilterQuality.None
+                    )
+                } else {
+                    Text(
+                        "…",
+                        modifier = Modifier.align(Alignment.Center),
+                        color = Color.Gray
+                    )
+                }
             }
         }
 

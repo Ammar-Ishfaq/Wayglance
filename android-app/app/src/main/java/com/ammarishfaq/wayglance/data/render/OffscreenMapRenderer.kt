@@ -84,21 +84,9 @@ class OffscreenMapRenderer @Inject constructor(
         navOverlay = overlay
         view.overlays.add(overlay)
 
-        val center = when {
-            current != null -> GeoPoint(current.lat, current.lon)
-            route?.points?.isNotEmpty() == true -> {
-                val mid = route.points[route.points.size / 2]
-                GeoPoint(mid.lat, mid.lon)
-            }
-            else -> GeoPoint(31.5204, 74.3587)
-        }
-        val zoom = when {
-            current != null -> 16.5
-            route != null -> 13.5
-            else -> 15.0
-        }
-        view.controller.setZoom(zoom)
-        view.controller.setCenter(center)
+        val (centerLat, centerLon) = OledCapture.center(route, current)
+        view.controller.setZoom(OledCapture.zoom(route, current))
+        view.controller.setCenter(GeoPoint(centerLat, centerLon))
 
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
         bitmap.eraseColor(if (settings.invertDither) Color.BLACK else Color.WHITE)
@@ -184,7 +172,7 @@ class OffscreenMapRenderer @Inject constructor(
         private val routePaint = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.STROKE
-            strokeWidth = 3.5f
+            strokeWidth = 6f
             color = inkColor
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
@@ -211,15 +199,15 @@ class OffscreenMapRenderer @Inject constructor(
             val reuse = Point()
             route?.points?.firstOrNull()?.let {
                 projection.toPixels(GeoPoint(it.lat, it.lon), reuse)
-                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 4f, dotPaint)
+                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 7f, dotPaint)
             }
             route?.points?.lastOrNull()?.let {
                 projection.toPixels(GeoPoint(it.lat, it.lon), reuse)
-                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 4f, dotPaint)
+                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 7f, dotPaint)
             }
             current?.let {
                 projection.toPixels(GeoPoint(it.lat, it.lon), reuse)
-                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 4f, dotPaint)
+                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 7f, dotPaint)
             }
         }
     }

@@ -41,9 +41,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val PanelOn = Color(0xFFBBDDFF)
-private val PanelOff = Color(0xFF05070A)
-
 @Composable
 fun OledPreviewScreenContent(
     viewModel: OledViewModel = hiltViewModel()
@@ -54,7 +51,7 @@ fun OledPreviewScreenContent(
     val connection by viewModel.connection.collectAsStateWithLifecycle()
     val rendering by viewModel.rendering.collectAsStateWithLifecycle()
 
-    val bitmap = remember(frame) { frame?.let { decodeFrame(it) } }
+    val bitmap = remember(frame) { frame?.let { frameToImageBitmap(it) } }
 
     Column(
         modifier = Modifier
@@ -147,23 +144,6 @@ fun OledPreviewScreenContent(
 }
 
 private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.getDefault())
-
-private fun decodeFrame(bytes: ByteArray): ImageBitmap? {
-    val width = Constants.OLED_WIDTH
-    val height = Constants.OLED_HEIGHT
-    if (bytes.size < (width * height) / 8) return null
-    val on = PanelOn.toArgb()
-    val off = PanelOff.toArgb()
-    val pixels = IntArray(width * height)
-    for (y in 0 until height) {
-        for (x in 0 until width) {
-            val index = y * width + x
-            val lit = ((bytes[index / 8].toInt() shr (x % 8)) and 1) == 1
-            pixels[index] = if (lit) on else off
-        }
-    }
-    return Bitmap.createBitmap(pixels, width, height, Bitmap.Config.ARGB_8888).asImageBitmap()
-}
 
 private fun connectionLabel(state: ConnectionState): String = when (state) {
     is ConnectionState.Connected -> "Device: connected to ${state.host}:${state.port}"

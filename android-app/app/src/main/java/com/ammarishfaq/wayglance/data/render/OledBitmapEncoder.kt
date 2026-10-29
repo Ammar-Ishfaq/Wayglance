@@ -61,8 +61,12 @@ object OledBitmapEncoder {
         if (invert) {
             for (i in lum.indices) lum[i] = 255f - lum[i]
         }
-        if (denoise) blur3x3(lum, width, height)
-        percentileStretch(lum, lowPercentile = 0.02f, highPercentile = 0.98f)
+        if (denoise) {
+            // Two passes: one pass leaves 1px urban texture that reads as speckle at 128x64.
+            blur3x3(lum, width, height)
+            blur3x3(lum, width, height)
+        }
+        percentileStretch(lum, lowPercentile = 0.05f, highPercentile = 0.95f)
         return when (mode) {
             Mode.CRISP -> threshold(lum, width, height)
             Mode.DETAIL -> dither(lum, width, height)

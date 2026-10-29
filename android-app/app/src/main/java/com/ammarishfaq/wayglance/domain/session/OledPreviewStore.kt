@@ -1,5 +1,8 @@
 package com.ammarishfaq.wayglance.domain.session
 
+import android.util.Log
+import com.ammarishfaq.wayglance.core.common.Constants
+import com.ammarishfaq.wayglance.data.render.OledFrameDebug
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,5 +29,15 @@ class OledPreviewStore @Inject constructor() {
         _frame.value = frame
         _instruction.value = instruction
         _updatedAt.value = System.currentTimeMillis()
+        publishCount++
+        if (publishCount <= 2) {
+            OledFrameDebug.log(frame, Constants.OLED_WIDTH, Constants.OLED_HEIGHT)
+            Log.d(
+                "OledFrame",
+                "lit ratio ${"%.3f".format(OledFrameDebug.litRatio(frame, Constants.OLED_WIDTH, Constants.OLED_HEIGHT))}"
+            )
+        }
     }
+
+    private var publishCount = 0
 }
