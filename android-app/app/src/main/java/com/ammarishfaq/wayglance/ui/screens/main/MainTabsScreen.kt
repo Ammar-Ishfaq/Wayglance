@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Map
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -47,9 +47,9 @@ fun MainTabsScreen(
     var selectedTab by remember { mutableStateOf(0) }
     val state by connectionViewModel.state.collectAsStateWithLifecycle()
     val tabs = listOf(
-        "Map" to Icons.Default.Home,
-        "OLED" to Icons.Default.Info,
-        "Settings" to Icons.Default.Settings
+        "Map" to Icons.Filled.Map,
+        "OLED" to Icons.Outlined.Tune,
+        "Settings" to Icons.Filled.Settings
     )
 
     Scaffold(

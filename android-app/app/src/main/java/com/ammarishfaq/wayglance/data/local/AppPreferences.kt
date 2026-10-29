@@ -42,7 +42,7 @@ class AppPreferences @Inject constructor(
         AppSettings(
             themeMode = prefs[Keys.THEME_MODE]?.let { runCatching { ThemeMode.valueOf(it) }.getOrNull() }
                 ?: ThemeMode.SYSTEM,
-            deviceHost = prefs[Keys.DEVICE_HOST] ?: "192.168.1.100",
+            deviceHost = prefs[Keys.DEVICE_HOST] ?: Constants.DEFAULT_DEVICE_HOST,
             devicePort = prefs[Keys.DEVICE_PORT] ?: Constants.DEFAULT_WS_PORT,
             tileUrlTemplate = prefs[Keys.TILE_URL] ?: Constants.DEFAULT_TILE_URL_TEMPLATE,
             tileAttribution = prefs[Keys.TILE_ATTRIBUTION] ?: Constants.ATTRIBUTION,

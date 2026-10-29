@@ -2,6 +2,7 @@ package com.ammarishfaq.wayglance.core.common
 
 object Constants {
     const val DEFAULT_WS_PORT = 81
+    const val DEFAULT_DEVICE_HOST = "192.168.0.184"
     const val OLED_WIDTH = 128
     const val OLED_HEIGHT = 64
     const val OLED_FRAME_BYTES = (OLED_WIDTH * OLED_HEIGHT) / 8

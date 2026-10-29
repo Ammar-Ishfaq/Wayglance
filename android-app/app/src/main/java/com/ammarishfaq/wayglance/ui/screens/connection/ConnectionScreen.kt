@@ -45,17 +45,9 @@ fun ConnectionScreen(
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     val state by connectionViewModel.state.collectAsStateWithLifecycle()
 
-    var host by remember { mutableStateOf("") }
-    var port by remember { mutableStateOf("") }
-    var seeded by remember { mutableStateOf(false) }
-
-    LaunchedEffect(settings.deviceHost, settings.devicePort) {
-        if (!seeded) {
-            host = settings.deviceHost
-            port = settings.devicePort.toString()
-            seeded = true
-        }
-    }
+    // Seed from the saved settings; re-seeds once DataStore delivers the persisted value.
+    var host by remember(settings.deviceHost) { mutableStateOf(settings.deviceHost) }
+    var port by remember(settings.devicePort) { mutableStateOf(settings.devicePort.toString()) }
 
     LaunchedEffect(state) {
         if (state is ConnectionState.Connected) {

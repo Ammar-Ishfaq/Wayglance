@@ -20,14 +20,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Straight
+import androidx.compose.material.icons.filled.TurnLeft
+import androidx.compose.material.icons.filled.TurnRight
+import androidx.compose.material.icons.filled.UTurnLeft
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Button
@@ -54,7 +60,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -66,7 +74,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ammarishfaq.wayglance.core.common.Constants
 import com.ammarishfaq.wayglance.data.local.TileSourceFactory
-import com.ammarishfaq.wayglance.data.render.OledCapture
+import com.ammarishfaq.wayglance.domain.nav.NavInfo
 import com.ammarishfaq.wayglance.domain.nav.NavPosition
 import com.ammarishfaq.wayglance.service.MapWatchService
 import com.ammarishfaq.wayglance.ui.screens.oled.OledViewModel
@@ -78,10 +86,13 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
-import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
 
 private enum class FieldTarget { START, END }
@@ -98,6 +109,8 @@ fun PreviewScreenContent(
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     val active by viewModel.active.collectAsStateWithLifecycle()
     val status by viewModel.status.collectAsStateWithLifecycle()
+    val navInfo by viewModel.navInfo.collectAsStateWithLifecycle()
+    val navigating by viewModel.navigating.collectAsStateWithLifecycle()
     val frame by oledViewModel.frame.collectAsStateWithLifecycle()
     val oledBitmap = remember(frame) { frame?.let { frameToImageBitmap(it) } }
 
@@ -109,7 +122,7 @@ fun PreviewScreenContent(
     val mapView = remember { MapView(context) }
     var routeLine by remember { mutableStateOf<Polyline?>(null) }
     var markers by remember { mutableStateOf<List<Marker>>(emptyList()) }
-    var captureRect by remember { mutableStateOf<Polygon?>(null) }
+    var frameWidthPx by remember { mutableStateOf(0) }
 
     LaunchedEffect(settings.tileUrlTemplate, settings.tileAttribution) {
         mapView.setTileSource(
@@ -151,6 +164,7 @@ fun PreviewScreenContent(
 
     val fused = remember { LocationServices.getFusedLocationProviderClient(context) }
     var centered by remember { mutableStateOf(false) }
+    var myLocationMarker by remember { mutableStateOf<Marker?>(null) }
     DisposableEffect(granted) {
         if (!granted) {
             onDispose { }
@@ -162,9 +176,22 @@ fun PreviewScreenContent(
                 override fun onLocationResult(result: LocationResult) {
                     val location = result.lastLocation ?: return
                     viewModel.onLocation(location.latitude, location.longitude, location.speed * 3.6, location.bearing)
-                    if (!centered) {
+                    val point = GeoPoint(location.latitude, location.longitude)
+                    val marker = myLocationMarker ?: Marker(mapView).apply {
+                        icon = ContextCompat.getDrawable(context, android.R.drawable.ic_menu_mylocation)
+                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                        title = "You"
+                    }.also {
+                        mapView.overlays.add(it)
+                        myLocationMarker = it
+                    }
+                    marker.position = point
+                    mapView.invalidate()
+                    if (viewModel.navigating.value) {
+                        mapView.controller.animateTo(point)
+                    } else if (!centered) {
                         mapView.controller.setZoom(16.0)
-                        mapView.controller.setCenter(GeoPoint(location.latitude, location.longitude))
+                        mapView.controller.setCenter(point)
                         centered = true
                     }
                 }
@@ -220,34 +247,29 @@ fun PreviewScreenContent(
         }
     }
 
-    // Show which slice of the map is captured for the OLED, and keep the inset frame in sync.
-    LaunchedEffect(viewModel.route, viewModel.currentLat, viewModel.currentLon) {
-        val route = viewModel.route
-        val position = viewModel.currentLat?.let { lat ->
-            viewModel.currentLon?.let { lon -> NavPosition(lat, lon, 0.0, 0f) }
-        }
-        val (centerLat, centerLon) = OledCapture.center(route, position)
-        val bounds = OledCapture.bounds(centerLat, centerLon, OledCapture.zoom(route, position))
-
-        captureRect?.let { mapView.overlays.remove(it) }
-        val rect = Polygon().apply {
-            setPoints(
-                listOf(
-                    GeoPoint(bounds.north, bounds.west),
-                    GeoPoint(bounds.north, bounds.east),
-                    GeoPoint(bounds.south, bounds.east),
-                    GeoPoint(bounds.south, bounds.west)
-                )
+    // The frame is fixed on screen, so the OLED follows whatever the map is showing: publish the
+    // capture viewport whenever the camera moves or the frame is laid out.
+    DisposableEffect(mapView, frameWidthPx) {
+        val publish = {
+            val center = mapView.mapCenter
+            viewModel.updateViewport(
+                mapZoom = mapView.zoomLevelDouble,
+                frameWidthPx = frameWidthPx,
+                lat = center.latitude,
+                lon = center.longitude
             )
-            fillPaint.color = 0x2200C8FF
-            outlinePaint.color = 0xFF00C8FF.toInt()
-            outlinePaint.strokeWidth = 6f
-            title = "OLED capture area"
         }
-        mapView.overlays.add(rect)
-        captureRect = rect
-        mapView.invalidate()
+        val listener = object : MapListener {
+            override fun onScroll(event: ScrollEvent?): Boolean { publish(); return false }
+            override fun onZoom(event: ZoomEvent?): Boolean { publish(); return false }
+        }
+        mapView.addMapListener(listener)
+        publish()
+        onDispose { mapView.removeMapListener(listener) }
+    }
 
+    // Keep the inset/OLED in sync with the current plan.
+    LaunchedEffect(viewModel.route, viewModel.currentLat, viewModel.currentLon) {
         oledViewModel.renderPreview()
     }
 
@@ -258,6 +280,7 @@ fun PreviewScreenContent(
                     setMultiTouchControls(true)
                     isTilesScaledToDpi = true
                     setUseDataConnection(true)
+                    zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
                     controller.setZoom(15.0)
                     controller.setCenter(GeoPoint(31.5204, 74.3587))
                     minZoomLevel = 3.0
@@ -267,71 +290,56 @@ fun PreviewScreenContent(
             modifier = Modifier.fillMaxSize()
         )
 
-        Card(
+        // Fixed 2:1 frame: whatever the map shows inside this box is what the OLED displays.
+        Box(
             modifier = Modifier
-                .align(Alignment.TopCenter)
+                .align(Alignment.Center)
                 .fillMaxWidth()
-                .padding(16.dp),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            target = FieldTarget.START
-                            query = ""
-                            showSheet = true
-                        }
-                ) {
-                    Icon(Icons.Default.Search, contentDescription = null)
-                    Spacer(Modifier.width(8.dp))
-                    Text("From: " + (viewModel.start?.displayName?.take(36) ?: "Your location"))
+                .aspectRatio(2f)
+                .onSizeChanged { frameWidthPx = it.width }
+                .border(2.dp, Color(0xFF00C8FF), RoundedCornerShape(4.dp))
+        )
+
+        if (navigating) {
+            NavigationBanner(
+                info = navInfo,
+                onStop = {
+                    viewModel.setNavigating(false)
+                    MapWatchService.stop(context)
+                },
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(16.dp)
+            )
+        } else {
+            RoutePlannerCard(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                viewModel = viewModel,
+                active = active,
+                status = status,
+                navigating = navigating,
+                onPickEnd = {
+                    target = FieldTarget.END
+                    query = ""
+                    showSheet = true
+                },
+                onPickStart = {
+                    target = FieldTarget.START
+                    query = ""
+                    showSheet = true
+                },
+                onStartNavigation = {
+                    viewModel.setNavigating(true)
+                    MapWatchService.start(context)
+                },
+                onToggleStreaming = {
+                    if (active) MapWatchService.stop(context) else MapWatchService.start(context)
                 }
-                Text(
-                    "To: " + (viewModel.end?.displayName?.take(36) ?: "Tap to choose destination"),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable {
-                            target = FieldTarget.END
-                            query = ""
-                            showSheet = true
-                        }
-                )
-                if (viewModel.routing) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
-                viewModel.route?.let { route ->
-                    Text(
-                        "${"%.1f".format(route.distance / 1000)} km • ${(route.duration / 60).toInt()} min",
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
-                viewModel.error?.let {
-                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = {
-                        target = FieldTarget.END
-                        query = ""
-                        showSheet = true
-                    }) { Text("Set route") }
-                    Button(onClick = {
-                        if (active) MapWatchService.stop(context) else MapWatchService.start(context)
-                    }) { Text(if (active) "Stop sending" else "Send to OLED") }
-                }
-                if (status.isNotBlank()) {
-                    Text(
-                        status,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
+            )
         }
 
         Column(
@@ -470,6 +478,125 @@ private fun mePoint(viewModel: MapViewModel): GeoPoint? {
     val lon = viewModel.currentLon
     return if (lat != null && lon != null) GeoPoint(lat, lon) else null
 }
+
+@Composable
+private fun RoutePlannerCard(
+    modifier: Modifier = Modifier,
+    viewModel: MapViewModel,
+    active: Boolean,
+    status: String,
+    navigating: Boolean,
+    onPickEnd: () -> Unit,
+    onPickStart: () -> Unit,
+    onStartNavigation: () -> Unit,
+    onToggleStreaming: () -> Unit
+) {
+    Card(modifier = modifier, shape = RoundedCornerShape(20.dp)) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onPickStart)
+            ) {
+                Icon(Icons.Default.Search, contentDescription = null)
+                Spacer(Modifier.width(8.dp))
+                Text("From: " + (viewModel.start?.displayName?.take(36) ?: "Your location"))
+            }
+            Text(
+                "To: " + (viewModel.end?.displayName?.take(36) ?: "Tap to choose destination"),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onPickEnd)
+            )
+            if (viewModel.routing) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            }
+            viewModel.route?.let { route ->
+                Text(
+                    "${"%.1f".format(route.distance / 1000)} km • ${(route.duration / 60).toInt()} min",
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            viewModel.error?.let {
+                Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = onPickEnd) { Text("Set route") }
+                Button(
+                    onClick = onStartNavigation,
+                    enabled = viewModel.route != null && !navigating
+                ) { Text("Start navigation") }
+            }
+            OutlinedButton(onClick = onToggleStreaming, modifier = Modifier.fillMaxWidth()) {
+                Text(if (active) "Stop map on OLED" else "Show map on OLED")
+            }
+            if (status.isNotBlank()) {
+                Text(
+                    status,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NavigationBanner(
+    info: NavInfo?,
+    onStop: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(modifier = modifier, shape = RoundedCornerShape(20.dp)) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Icon(
+                    imageVector = turnIcon(info?.turn),
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp),
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        info?.distText ?: "—",
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        info?.instruction ?: "Following your route",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+            }
+            Text(
+                "${formatDistance(info?.remainingM ?: 0.0)} remaining • ${info?.etaMin ?: 0} min",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Button(onClick = onStop) { Text("Stop navigation") }
+        }
+    }
+}
+
+private fun turnIcon(turn: String?): ImageVector = when (turn) {
+    "left", "slight_left" -> Icons.Filled.TurnLeft
+    "right", "slight_right" -> Icons.Filled.TurnRight
+    "uturn" -> Icons.Filled.UTurnLeft
+    "arrive" -> Icons.Filled.Flag
+    else -> Icons.Filled.Straight
+}
+
+private fun formatDistance(meters: Double): String =
+    if (meters < 1000) "${meters.toInt()} m" else "${"%.1f".format(meters / 1000)} km"
 
 private fun hasLocationPermission(context: Context): Boolean =
     ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||

@@ -4,7 +4,7 @@ import com.ammarishfaq.wayglance.core.common.Constants
 
 data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
-    val deviceHost: String = "192.168.1.100",
+    val deviceHost: String = Constants.DEFAULT_DEVICE_HOST,
     val devicePort: Int = Constants.DEFAULT_WS_PORT,
     val tileUrlTemplate: String = Constants.DEFAULT_TILE_URL_TEMPLATE,
     val tileAttribution: String = Constants.ATTRIBUTION,
