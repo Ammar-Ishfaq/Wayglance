@@ -21,7 +21,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -51,6 +56,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.ammarishfaq.wayglance.core.common.Constants
 import com.ammarishfaq.wayglance.data.local.TileSourceFactory
 import com.ammarishfaq.wayglance.service.MapWatchService
 import com.ammarishfaq.wayglance.ui.screens.settings.SettingsViewModel
@@ -279,6 +285,36 @@ fun PreviewScreenContent(
             }
         }
 
+        Column(
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            SmallFloatingActionButton(onClick = { mapView.controller.zoomIn() }) {
+                Icon(Icons.Filled.ZoomIn, contentDescription = "Zoom in")
+            }
+            SmallFloatingActionButton(onClick = { mapView.controller.zoomOut() }) {
+                Icon(Icons.Filled.ZoomOut, contentDescription = "Zoom out")
+            }
+            SmallFloatingActionButton(onClick = {
+                mapView.controller.setZoom(Constants.MAP_DEFAULT_ZOOM)
+                val resetPoint = mePoint(viewModel)
+                    ?: viewModel.route?.points?.takeIf { it.isNotEmpty() }?.let { it[it.size / 2] }
+                        ?.let { GeoPoint(it.lat, it.lon) }
+                    ?: GeoPoint(31.5204, 74.3587)
+                mapView.controller.animateTo(resetPoint)
+            }) {
+                Icon(Icons.Filled.CenterFocusStrong, contentDescription = "Default zoom")
+            }
+            SmallFloatingActionButton(
+                onClick = { mePoint(viewModel)?.let { mapView.controller.animateTo(it) } }
+            ) {
+                Icon(Icons.Filled.MyLocation, contentDescription = "Locate me")
+            }
+        }
+
         Text(
             "Map data: © OpenStreetMap contributors",
             modifier = Modifier
@@ -344,6 +380,12 @@ fun PreviewScreenContent(
             }
         }
     }
+}
+
+private fun mePoint(viewModel: MapViewModel): GeoPoint? {
+    val lat = viewModel.currentLat
+    val lon = viewModel.currentLon
+    return if (lat != null && lon != null) GeoPoint(lat, lon) else null
 }
 
 private fun hasLocationPermission(context: Context): Boolean =

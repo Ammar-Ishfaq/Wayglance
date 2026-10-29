@@ -9,6 +9,8 @@ object Constants {
     const val SNAPSHOT_WIDTH = 256
     const val SNAPSHOT_HEIGHT = 128
 
+    const val MAP_DEFAULT_ZOOM = 16.0
+
     const val MAP_UPDATE_THROTTLE_MS = 3000L
     const val NAV_TEXT_INTERVAL_MS = 4000L
     const val SNAPSHOT_TIMEOUT_MS = 8000L
