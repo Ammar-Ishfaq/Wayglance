@@ -12,5 +12,6 @@ data class AppSettings(
     val routeBaseUrl: String = Constants.DEFAULT_ROUTE_BASE_URL,
     val userAgent: String = Constants.DEFAULT_USER_AGENT,
     val invertDither: Boolean = true,
-    val autoSend: Boolean = true
+    val autoSend: Boolean = true,
+    val onboardingCompleted: Boolean = false
 )

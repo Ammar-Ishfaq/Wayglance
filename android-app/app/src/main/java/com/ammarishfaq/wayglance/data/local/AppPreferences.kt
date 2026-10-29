@@ -34,6 +34,7 @@ class AppPreferences @Inject constructor(
         val USER_AGENT = stringPreferencesKey("user_agent")
         val INVERT_DITHER = booleanPreferencesKey("invert_dither")
         val AUTO_SEND = booleanPreferencesKey("auto_send")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { prefs ->
@@ -48,7 +49,8 @@ class AppPreferences @Inject constructor(
             routeBaseUrl = prefs[Keys.ROUTE_BASE] ?: Constants.DEFAULT_ROUTE_BASE_URL,
             userAgent = prefs[Keys.USER_AGENT] ?: Constants.DEFAULT_USER_AGENT,
             invertDither = prefs[Keys.INVERT_DITHER] ?: true,
-            autoSend = prefs[Keys.AUTO_SEND] ?: true
+            autoSend = prefs[Keys.AUTO_SEND] ?: true,
+            onboardingCompleted = prefs[Keys.ONBOARDING_COMPLETED] ?: false
         )
     }
 
@@ -74,4 +76,7 @@ class AppPreferences @Inject constructor(
     suspend fun setInvertDither(invert: Boolean) = context.dataStore.edit { it[Keys.INVERT_DITHER] = invert }
 
     suspend fun setAutoSend(autoSend: Boolean) = context.dataStore.edit { it[Keys.AUTO_SEND] = autoSend }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) =
+        context.dataStore.edit { it[Keys.ONBOARDING_COMPLETED] = completed }
 }

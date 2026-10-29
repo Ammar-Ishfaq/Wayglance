@@ -16,4 +16,5 @@ interface SettingsRepository {
     suspend fun setUserAgent(userAgent: String)
     suspend fun setInvertDither(invert: Boolean)
     suspend fun setAutoSend(autoSend: Boolean)
+    suspend fun setOnboardingCompleted(completed: Boolean)
 }

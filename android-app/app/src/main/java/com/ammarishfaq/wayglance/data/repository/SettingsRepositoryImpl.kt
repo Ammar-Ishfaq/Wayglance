@@ -49,4 +49,8 @@ class SettingsRepositoryImpl @Inject constructor(
     override suspend fun setAutoSend(autoSend: Boolean) {
         prefs.setAutoSend(autoSend)
     }
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        prefs.setOnboardingCompleted(completed)
+    }
 }
