@@ -98,8 +98,9 @@ fun OledPreviewScreenContent(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                "${Constants.OLED_WIDTH} x ${Constants.OLED_HEIGHT} • 1-bit • " +
-                    (frame?.let { "${it.size} bytes" } ?: "no frame"),
+                frame?.let {
+                    "${it.width} x ${it.height} • ${if (it.grey) "4-bit grey" else "1-bit"} • ${it.bytes.size} bytes"
+                } ?: "no frame yet",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

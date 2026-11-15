@@ -1,6 +1,7 @@
 package com.ammarishfaq.wayglance.domain.repository
 
 import com.ammarishfaq.wayglance.domain.model.AppSettings
+import com.ammarishfaq.wayglance.domain.model.PanelType
 import com.ammarishfaq.wayglance.domain.model.ThemeMode
 import kotlinx.coroutines.flow.Flow
 
@@ -14,6 +15,7 @@ interface SettingsRepository {
     suspend fun setGeocodeBaseUrl(url: String)
     suspend fun setRouteBaseUrl(url: String)
     suspend fun setUserAgent(userAgent: String)
+    suspend fun setPanelType(panel: PanelType)
     suspend fun setInvertDither(invert: Boolean)
     suspend fun setDitherMap(dither: Boolean)
     suspend fun setAutoSend(autoSend: Boolean)

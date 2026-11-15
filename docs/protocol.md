@@ -47,6 +47,23 @@ Send exactly `(128*64)/8 = 1024` bytes for 128x64.
 [5 .. 5+size-1] = raw 1-bit XBM bytes
 ```
 
+## 3) Greyscale Frame (Binary) - 128x128, 4 bits per pixel
+For a 4-bit greyscale panel (SSD1327). 16 real shades, so **no dithering is needed** and the whole
+map is shown faithfully.
+
+```
+[0] = 'G' (0x47)
+[1..2] = width big-endian  (128 => 0x00 0x80)
+[3..4] = height big-endian (128 => 0x00 0x80)
+[5]    = bits per pixel (4)
+[6 .. ] = width*height/2 raw 4bpp bytes (8192 for 128x128)
+```
+
+Byte layout matches the SSD1327 GRAM: row-major, two pixels per byte, **high nibble = left (even x)**
+pixel, values 0..15. Raw 8192-byte payloads without the header are also accepted.
+
+The panel setting in the app (Settings → OLED panel) selects between this and the 1-bit frame.
+
 ## Control Messages
 - From app to device: `{"type":"hello","device":"android","ver":1}`
 - From device to app: `{"type":"ack","status":"ok"}` 
@@ -56,6 +73,9 @@ Send exactly `(128*64)/8 = 1024` bytes for 128x64.
 ## Notes
 - **Android renders from OSM** - All rendering/dithering happens in-app. No tile proxying on device.
 - **Throttle** - Send on turn change/junction or every 3-5s on ESP8266.
-- **Display** - 128x64 SSD1306/SH1106 recommended.
+- **Display** - 128x128 4-bit greyscale SSD1327 recommended (I2C, address 0x3C). The 128x64
+  SSD1306/SH1106 1-bit path is still supported.
+- **Frame cost** - An 8192-byte grey frame over 400 kHz I2C takes ~200 ms, so ~4-5 fps is the
+  panel limit; the app sends every few seconds.
 - **Commercial safe** - No Google Maps data in this protocol.
 

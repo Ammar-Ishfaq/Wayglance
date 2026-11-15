@@ -8,6 +8,7 @@ import com.ammarishfaq.wayglance.data.render.OledBitmapEncoder
 import com.ammarishfaq.wayglance.data.render.OffscreenMapRenderer
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import com.ammarishfaq.wayglance.domain.session.NavigationController
+import com.ammarishfaq.wayglance.domain.session.OledFrame
 import com.ammarishfaq.wayglance.domain.session.OledPreviewStore
 import android.graphics.Rect
 import org.osmdroid.views.MapView
@@ -27,7 +28,7 @@ class OledViewModel @Inject constructor(
     socket: DeviceSocket
 ) : ViewModel() {
 
-    val frame: StateFlow<ByteArray?> = previewStore.frame
+    val frame: StateFlow<OledFrame?> = previewStore.frame
     val instruction: StateFlow<String> = previewStore.instruction
     val updatedAt: StateFlow<Long> = previewStore.updatedAt
     val connection: StateFlow<ConnectionState> = socket.state
@@ -58,13 +59,21 @@ class OledViewModel @Inject constructor(
                     controller.viewport.value
                 )
                 if (bitmap != null) {
-                    val mode = if (settings.ditherMap) {
-                        OledBitmapEncoder.Mode.DETAIL
+                    val panel = settings.panelType
+                    val payload = if (panel.grey) {
+                        OledBitmapEncoder.encodeGrey(bitmap, panel.width, panel.height)
                     } else {
-                        OledBitmapEncoder.Mode.CRISP
+                        val mode = if (settings.ditherMap) {
+                            OledBitmapEncoder.Mode.DITHER
+                        } else {
+                            OledBitmapEncoder.Mode.ORDERED
+                        }
+                        OledBitmapEncoder.encode(
+                            bitmap, settings.invertDither, mode, panel.width, panel.height
+                        )
                     }
                     previewStore.publish(
-                        OledBitmapEncoder.encode(bitmap, settings.invertDither, mode),
+                        OledFrame(payload, panel.grey, panel.width, panel.height),
                         controller.statusText.value
                     )
                 }

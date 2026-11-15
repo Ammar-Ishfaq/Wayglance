@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ammarishfaq.wayglance.core.common.Constants
+import com.ammarishfaq.wayglance.domain.model.PanelType
 import com.ammarishfaq.wayglance.domain.model.ThemeMode
 
 @Composable
@@ -91,6 +92,22 @@ fun SettingsScreenContent(
         HorizontalDivider()
 
         SectionTitle("Map & rendering")
+        Text("OLED panel", style = MaterialTheme.typography.bodyMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PanelType.entries.forEach { panel ->
+                FilterChip(
+                    selected = settings.panelType == panel,
+                    onClick = { viewModel.setPanelType(panel) },
+                    label = { Text(panel.label) }
+                )
+            }
+        }
+        Text(
+            "128x128 grey (SSD1327) shows the full map with 16 real shades and no dithering. " +
+                "128x64 1-bit (SSD1306) shows a dithered preview.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically

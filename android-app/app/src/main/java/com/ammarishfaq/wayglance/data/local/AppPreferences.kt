@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.ammarishfaq.wayglance.core.common.Constants
 import com.ammarishfaq.wayglance.domain.model.AppSettings
+import com.ammarishfaq.wayglance.domain.model.PanelType
 import com.ammarishfaq.wayglance.domain.model.ThemeMode
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
@@ -32,6 +33,7 @@ class AppPreferences @Inject constructor(
         val GEOCODE_BASE = stringPreferencesKey("geocode_base_url")
         val ROUTE_BASE = stringPreferencesKey("route_base_url")
         val USER_AGENT = stringPreferencesKey("user_agent")
+        val PANEL_TYPE = stringPreferencesKey("panel_type")
         val INVERT_DITHER = booleanPreferencesKey("invert_dither")
         val DITHER_MAP = booleanPreferencesKey("dither_map")
         val AUTO_SEND = booleanPreferencesKey("auto_send")
@@ -49,6 +51,8 @@ class AppPreferences @Inject constructor(
             geocodeBaseUrl = prefs[Keys.GEOCODE_BASE] ?: Constants.DEFAULT_GEOCODE_BASE_URL,
             routeBaseUrl = prefs[Keys.ROUTE_BASE] ?: Constants.DEFAULT_ROUTE_BASE_URL,
             userAgent = prefs[Keys.USER_AGENT] ?: Constants.DEFAULT_USER_AGENT,
+            panelType = prefs[Keys.PANEL_TYPE]?.let { runCatching { PanelType.valueOf(it) }.getOrNull() }
+                ?: PanelType.MONO_128x64,
             invertDither = prefs[Keys.INVERT_DITHER] ?: true,
             ditherMap = prefs[Keys.DITHER_MAP] ?: false,
             autoSend = prefs[Keys.AUTO_SEND] ?: true,
@@ -74,6 +78,8 @@ class AppPreferences @Inject constructor(
     suspend fun setRouteBaseUrl(url: String) = context.dataStore.edit { it[Keys.ROUTE_BASE] = url }
 
     suspend fun setUserAgent(userAgent: String) = context.dataStore.edit { it[Keys.USER_AGENT] = userAgent }
+
+    suspend fun setPanelType(panel: PanelType) = context.dataStore.edit { it[Keys.PANEL_TYPE] = panel.name }
 
     suspend fun setInvertDither(invert: Boolean) = context.dataStore.edit { it[Keys.INVERT_DITHER] = invert }
 

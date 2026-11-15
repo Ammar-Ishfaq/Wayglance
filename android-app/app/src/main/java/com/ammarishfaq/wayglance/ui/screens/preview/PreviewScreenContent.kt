@@ -76,6 +76,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ammarishfaq.wayglance.core.common.Constants
 import com.ammarishfaq.wayglance.data.local.TileSourceFactory
+import com.ammarishfaq.wayglance.domain.model.PanelType
 import com.ammarishfaq.wayglance.domain.nav.NavInfo
 import com.ammarishfaq.wayglance.domain.nav.NavPosition
 import com.ammarishfaq.wayglance.service.MapWatchService
@@ -88,6 +89,7 @@ import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
+import kotlin.math.hypot
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
@@ -299,12 +301,15 @@ fun PreviewScreenContent(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Fixed 2:1 frame: whatever the map shows inside this box is what the OLED displays.
+        // Frame sized to the real panel: a 0.9" diagonal on screen, so the map inside it is shown
+        // at the same physical scale as the OLED. Whatever the map shows in this box is what the
+        // OLED displays.
+        val frameWidthDp = oledFrameWidthDp(settings.panelType)
+        val frameHeightDp = oledFrameHeightDp(settings.panelType)
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
-                .fillMaxWidth()
-                .aspectRatio(2f)
+                .size(width = frameWidthDp.dp, height = frameHeightDp.dp)
                 .onGloballyPositioned { coords ->
                     frameWidthPx = coords.size.width
                     val origin = coords.localToRoot(Offset.Zero)
@@ -400,7 +405,7 @@ fun PreviewScreenContent(
             Box(
                 modifier = Modifier
                     .width(168.dp)
-                    .aspectRatio(2f)
+                    .aspectRatio(settings.panelType.aspect)
                     .clip(RoundedCornerShape(8.dp))
                     .background(PanelOff)
                     .border(2.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
@@ -489,6 +494,22 @@ fun PreviewScreenContent(
             }
         }
     }
+}
+
+/** Physical diagonal of the OLED shown on screen, in inches. */
+private const val OLED_DIAGONAL_INCHES = 0.9f
+
+/** Android's density-independent pixel is 1/160 inch, so this converts inches to dp. */
+private const val DP_PER_INCH = 160f
+
+private fun oledFrameWidthDp(panel: PanelType): Float {
+    val aspect = panel.aspect
+    return OLED_DIAGONAL_INCHES * DP_PER_INCH * aspect / hypot(aspect, 1f)
+}
+
+private fun oledFrameHeightDp(panel: PanelType): Float {
+    val aspect = panel.aspect
+    return OLED_DIAGONAL_INCHES * DP_PER_INCH / hypot(aspect, 1f)
 }
 
 private fun mePoint(viewModel: MapViewModel): GeoPoint? {

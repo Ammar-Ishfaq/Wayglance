@@ -2,6 +2,7 @@ package com.ammarishfaq.wayglance.data.repository
 
 import com.ammarishfaq.wayglance.data.local.AppPreferences
 import com.ammarishfaq.wayglance.domain.model.AppSettings
+import com.ammarishfaq.wayglance.domain.model.PanelType
 import com.ammarishfaq.wayglance.domain.model.ThemeMode
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
@@ -40,6 +41,10 @@ class SettingsRepositoryImpl @Inject constructor(
 
     override suspend fun setUserAgent(userAgent: String) {
         prefs.setUserAgent(userAgent)
+    }
+
+    override suspend fun setPanelType(panel: PanelType) {
+        prefs.setPanelType(panel)
     }
 
     override suspend fun setInvertDither(invert: Boolean) {

@@ -12,7 +12,7 @@ class OledBitmapEncoderTest {
     private fun encode(
         pixels: IntArray,
         invert: Boolean,
-        mode: OledBitmapEncoder.Mode = OledBitmapEncoder.Mode.CRISP
+        mode: OledBitmapEncoder.Mode = OledBitmapEncoder.Mode.ORDERED
     ): ByteArray = OledBitmapEncoder.encodeLuminance(
         OledBitmapEncoder.toLuminance(pixels), width, height, invert, mode, denoise = false
     )
@@ -33,9 +33,26 @@ class OledBitmapEncoderTest {
     }
 
     @Test
-    fun `flat paper is off on a dark panel and on for a light panel`() {
+    fun `a frame with no contrast is blank in either polarity`() {
         assertEquals(0, litCount(encode(paper(), invert = true)))
-        assertEquals(width * height, litCount(encode(paper(), invert = false)))
+        assertEquals(0, litCount(encode(paper(), invert = false)))
+    }
+
+    @Test
+    fun `mid tones survive, so the whole map is represented not just edges`() {
+        // A full black-to-white gradient must dither to roughly half coverage, proving that mid
+        // tones become partial patterns rather than being thresholded away.
+        val pixels = IntArray(width * height)
+        for (y in 0 until height) {
+            for (x in 0 until width) {
+                val v = x * 255 / (width - 1)
+                pixels[y * width + x] = (0xFF shl 24) or (v shl 16) or (v shl 8) or v
+            }
+        }
+        val bytes = encode(pixels, invert = false)
+        val ratio = litCount(bytes)
+        val expected = width * height / 2
+        assertTrue("gradient should be ~50% lit, was $ratio", ratio in (expected * 80 / 100)..(expected * 120 / 100))
     }
 
     @Test
@@ -69,6 +86,6 @@ class OledBitmapEncoderTest {
     fun `dither mode keeps the frame size`() {
         val pixels = paper()
         pixels[10 * width + 10] = 0xFF000000.toInt()
-        assertEquals(1024, encode(pixels, invert = true, mode = OledBitmapEncoder.Mode.DETAIL).size)
+        assertEquals(1024, encode(pixels, invert = true, mode = OledBitmapEncoder.Mode.DITHER).size)
     }
 }

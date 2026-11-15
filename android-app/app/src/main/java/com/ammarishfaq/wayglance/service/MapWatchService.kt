@@ -17,11 +17,13 @@ import com.ammarishfaq.wayglance.core.common.Constants
 import com.ammarishfaq.wayglance.data.remote.ws.ConnectionState
 import com.ammarishfaq.wayglance.data.remote.ws.DeviceSocket
 import com.ammarishfaq.wayglance.data.render.OledBitmapEncoder
+import com.ammarishfaq.wayglance.data.render.OledWire
 import com.ammarishfaq.wayglance.data.render.OffscreenMapRenderer
 import com.ammarishfaq.wayglance.domain.nav.NavFrameBuilder
 import com.ammarishfaq.wayglance.domain.nav.NavPosition
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import com.ammarishfaq.wayglance.domain.session.NavigationController
+import com.ammarishfaq.wayglance.domain.session.OledFrame
 import com.ammarishfaq.wayglance.domain.session.OledPreviewStore
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
@@ -114,16 +116,24 @@ class MapWatchService : Service() {
                 val route = controller.route.value
                 val current = controller.currentLocation.value
                 try {
+                    val panel = settings.panelType
                     val bitmap = renderer.render(route, current, controller.viewport.value)
-                    var frame: ByteArray? = null
+                    var frame: OledFrame? = null
                     if (bitmap != null) {
-                        val mode = if (settings.ditherMap) {
-                            OledBitmapEncoder.Mode.DETAIL
+                        val payload = if (panel.grey) {
+                            OledBitmapEncoder.encodeGrey(bitmap, panel.width, panel.height)
                         } else {
-                            OledBitmapEncoder.Mode.CRISP
+                            val mode = if (settings.ditherMap) {
+                                OledBitmapEncoder.Mode.DITHER
+                            } else {
+                                OledBitmapEncoder.Mode.ORDERED
+                            }
+                            OledBitmapEncoder.encode(
+                                bitmap, settings.invertDither, mode, panel.width, panel.height
+                            )
                         }
-                        frame = OledBitmapEncoder.encode(bitmap, settings.invertDither, mode)
-                        socket.sendBinary(frame)
+                        socket.sendBinary(OledWire.bytesFor(panel, payload))
+                        frame = OledFrame(payload, panel.grey, panel.width, panel.height)
                     }
                     var instruction = ""
                     if (route != null) {

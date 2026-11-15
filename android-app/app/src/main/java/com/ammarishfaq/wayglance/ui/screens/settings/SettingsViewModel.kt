@@ -3,6 +3,7 @@ package com.ammarishfaq.wayglance.ui.screens.settings
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ammarishfaq.wayglance.domain.model.AppSettings
+import com.ammarishfaq.wayglance.domain.model.PanelType
 import com.ammarishfaq.wayglance.domain.model.ThemeMode
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,6 +45,8 @@ class SettingsViewModel @Inject constructor(
     fun setRouteBaseUrl(url: String) = viewModelScope.launch { settingsRepository.setRouteBaseUrl(url) }
 
     fun setUserAgent(userAgent: String) = viewModelScope.launch { settingsRepository.setUserAgent(userAgent) }
+
+    fun setPanelType(panel: PanelType) = viewModelScope.launch { settingsRepository.setPanelType(panel) }
 
     fun setInvertDither(invert: Boolean) = viewModelScope.launch { settingsRepository.setInvertDither(invert) }
 

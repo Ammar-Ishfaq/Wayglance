@@ -3,22 +3,20 @@
 #include <WiFiManager.h>
 #include <WebSocketsServer.h>
 #include <ArduinoJson.h>
-#include <U8g2lib.h>
 
-// Adjust for your display: try U8G2_SSD1306_128X64_NONAME_F_SW_I2C or SH1106
-// For most I2C OLEDs on NodeMCU, HW_I2C with default pins (D1/D2 or SDA/SCL) works
-U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE);
+// -------------------------------------------------------------------------------------------------
+// Panel selection. Build with -DUSE_SSD1327=1 for a 128x128 4-bit greyscale panel over I2C.
+// Without the flag the firmware drives the original 128x64 1-bit SSD1306 over I2C.
+// -------------------------------------------------------------------------------------------------
+#ifndef USE_SSD1327
+#define USE_SSD1327 0
+#endif
 
 WebSocketsServer webSocket = WebSocketsServer(81);
 
-// Bitmap buffer for 128x64 1-bit XBM
-#define MAP_W 128
-#define MAP_H 64
-static unsigned char mapBitmap[(MAP_W * MAP_H) / 8];
 static bool hasMap = false;
 static unsigned long lastMapMs = 0;
 
-// Nav fallback data
 struct NavData {
   String road;
   String turn;
@@ -30,31 +28,31 @@ struct NavData {
 };
 NavData nav;
 
+#if !USE_SSD1327
+// ============================ 128x64 1-bit SSD1306 over I2C ============================
+#include <U8g2lib.h>
+
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE);
+
+#define MAP_W 128
+#define MAP_H 64
+static unsigned char mapBitmap[(MAP_W * MAP_H) / 8];
+
 void drawTextNav() {
   u8g2.clearBuffer();
   u8g2.setFont(u8g2_font_6x10_tf);
-  
-  // Speed
   char spd[16];
   snprintf(spd, sizeof(spd), "%d km/h", (int)nav.speed_kmh);
   u8g2.drawStr(0, 10, spd);
-  
-  // Heading
   char hdg[16];
-  snprintf(hdg, sizeof(hdg), "%d°", nav.heading);
+  snprintf(hdg, sizeof(hdg), "%d", nav.heading);
   u8g2.drawStr(90, 10, hdg);
-  
-  // Turn / Distance
   if (nav.dist_m > 0) {
     char dst[16];
     snprintf(dst, sizeof(dst), "%d m", nav.dist_m);
     u8g2.drawStr(0, 30, dst);
   }
-  if (nav.turn.length() > 0) {
-    u8g2.drawStr(40, 30, nav.turn.c_str());
-  }
-  
-  // Road/Instruction
+  if (nav.turn.length() > 0) u8g2.drawStr(40, 30, nav.turn.c_str());
   if (nav.road.length() > 0) {
     String r = nav.road;
     if (r.length() > 20) r = r.substring(0, 20);
@@ -64,20 +62,181 @@ void drawTextNav() {
     if (ins.length() > 20) ins = ins.substring(0, 20);
     u8g2.drawStr(0, 50, ins.c_str());
   }
-  
   u8g2.sendBuffer();
 }
 
 void drawMap() {
   if (!hasMap) return;
   u8g2.clearBuffer();
-  // drawXBM(x,y,w,h,bitmap)
   u8g2.drawXBM(0, 0, MAP_W, MAP_H, mapBitmap);
   u8g2.sendBuffer();
 }
 
-void webSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length) {
-  switch(type) {
+void showBoot(const char *l1, const char *l2, const char *l3) {
+  u8g2.clearBuffer();
+  u8g2.setFont(u8g2_font_6x10_tf);
+  u8g2.drawStr(0, 10, l1);
+  u8g2.drawStr(0, 30, l2);
+  u8g2.drawStr(0, 50, l3);
+  u8g2.sendBuffer();
+}
+
+#else
+// ====================== 128x128 4-bit greyscale SSD1327 over I2C ======================
+// U8g2 has no greyscale support in this version, so the panel is driven directly. The GRAM is
+// 128x128x4bpp = 8192 bytes, two pixels per byte, high nibble = left pixel.
+//
+// Wiring: VCC 3V3, GND, SDA = D2 (GPIO4), SCL = D1 (GPIO5). Address 0x3C (some modules 0x3D).
+// An 8 KB frame at 400 kHz takes roughly 200 ms, so ~4-5 fps is the ceiling; the app sends
+// frames every few seconds, so that is never the bottleneck.
+#include <Wire.h>
+
+#define MAP_W 128
+#define MAP_H 128
+#define GREY_BYTES ((MAP_W * MAP_H) / 2)
+
+static const uint8_t LCD_ADDR = 0x3C;
+static const int PIN_SDA = 4;  // D2
+static const int PIN_SCL = 5;  // D1
+static uint8_t greyFrame[GREY_BYTES];
+
+// SSD1327 I2C framing: each transfer starts with a control byte, 0x00 for commands and 0x40 for
+// data. The ESP8266 Wire buffer is small, so the 8 KB frame is sent in chunks.
+static void lcdCmd(uint8_t c) {
+  Wire.beginTransmission(LCD_ADDR);
+  Wire.write((uint8_t)0x00);
+  Wire.write(c);
+  Wire.endTransmission();
+}
+
+static void lcdData(const uint8_t *data, size_t n) {
+  static const size_t CHUNK = 32;
+  size_t sent = 0;
+  while (sent < n) {
+    size_t len = (n - sent) < CHUNK ? (n - sent) : CHUNK;
+    Wire.beginTransmission(LCD_ADDR);
+    Wire.write((uint8_t)0x40);
+    Wire.write(data + sent, len);
+    Wire.endTransmission();
+    sent += len;
+  }
+}
+
+static void lcdCmd2(uint8_t cmd, uint8_t a, uint8_t b) {
+  lcdCmd(cmd);
+  lcdCmd(a);
+  lcdCmd(b);
+}
+
+static void lcdInit() {
+  Wire.begin(PIN_SDA, PIN_SCL);
+  Wire.setClock(400000);
+  delay(10);
+
+  lcdCmd(0xAE);              // display off
+  lcdCmd2(0x15, 0x00, 0x7F); // column range
+  lcdCmd2(0x75, 0x00, 0x7F); // row range
+  lcdCmd(0x81); lcdCmd(0x80); // contrast
+  lcdCmd(0xA0); lcdCmd(0x51); // segment remap
+  lcdCmd(0xA1); lcdCmd(0x00); // start line
+  lcdCmd(0xA2); lcdCmd(0x00); // display offset
+  lcdCmd2(0xA4, 0xA8, 0x7F);  // normal display + multiplex 127
+  lcdCmd(0xB1); lcdCmd(0xF1); // phase length
+  lcdCmd(0xB3); lcdCmd(0x00); // clock
+  lcdCmd(0xAB); lcdCmd(0x01);
+  lcdCmd(0xB6); lcdCmd(0x0F);
+  lcdCmd(0xBE); lcdCmd(0x0F);
+  lcdCmd(0xBC); lcdCmd(0x08);
+  lcdCmd(0xD5); lcdCmd(0x62);
+  lcdCmd(0xFD); lcdCmd(0x12); // unlock
+  lcdCmd(0xAF);               // display on
+}
+
+static void greyClear(uint8_t level) {
+  uint8_t packed = (uint8_t)((level << 4) | level);
+  memset(greyFrame, packed, GREY_BYTES);
+}
+
+static void greyPixel(int x, int y, uint8_t level) {
+  if (x < 0 || y < 0 || x >= MAP_W || y >= MAP_H) return;
+  int index = y * (MAP_W / 2) + (x >> 1);
+  if ((x & 1) == 0) {
+    greyFrame[index] = (uint8_t)((greyFrame[index] & 0x0F) | ((level & 0x0F) << 4));
+  } else {
+    greyFrame[index] = (uint8_t)((greyFrame[index] & 0xF0) | (level & 0x0F));
+  }
+}
+
+// Minimal 3x5 digit font so the device IP can still be shown on the grey panel.
+static const uint8_t DIGITS[10][5] = {
+  {0x7, 0x5, 0x5, 0x5, 0x7}, {0x2, 0x6, 0x2, 0x2, 0x7}, {0x7, 0x1, 0x7, 0x4, 0x7},
+  {0x7, 0x1, 0x7, 0x1, 0x7}, {0x5, 0x5, 0x7, 0x1, 0x1}, {0x7, 0x4, 0x7, 0x1, 0x7},
+  {0x7, 0x4, 0x7, 0x5, 0x7}, {0x7, 0x1, 0x1, 0x1, 0x1}, {0x7, 0x5, 0x7, 0x5, 0x7},
+  {0x7, 0x5, 0x7, 0x1, 0x7}
+};
+
+static void greyChar(int x, int y, char c, uint8_t level) {
+  int w = 3, h = 5;
+  if (c >= '0' && c <= '9') {
+    const uint8_t *g = DIGITS[c - '0'];
+    for (int col = 0; col < w; col++)
+      for (int row = 0; row < h; row++)
+        if (g[col] & (1 << row)) greyPixel(x + col, y + row, level);
+  } else if (c == '.') {
+    greyPixel(x + 1, y + h - 1, level);
+  }
+}
+
+static void greyText(int x, int y, const char *s, uint8_t level) {
+  int cx = x;
+  while (*s) {
+    greyChar(cx, y, *s, level);
+    cx += 4;
+    s++;
+  }
+}
+
+static void lcdFlush() {
+  lcdCmd2(0x15, 0x00, 0x7F);
+  lcdCmd2(0x75, 0x00, 0x7F);
+  lcdData(greyFrame, GREY_BYTES);
+}
+
+// Simple six-level dither for the text fallback (no greyscale text rendering needed).
+void drawTextNav() {
+  greyClear(0);
+  char spd[24];
+  snprintf(spd, sizeof(spd), "%d", (int)nav.speed_kmh);
+  greyText(0, 0, spd, 15);
+  if (nav.dist_m > 0) {
+    char dst[24];
+    snprintf(dst, sizeof(dst), "%d", nav.dist_m);
+    greyText(0, 10, dst, 15);
+  }
+  if (nav.road.length() > 0) {
+    String r = nav.road.substring(0, 20);
+    greyText(0, 20, r.c_str(), 12);
+  }
+  lcdFlush();
+}
+
+void drawMap() {
+  if (!hasMap) return;
+  lcdFlush();
+}
+
+void showBoot(const char *l1, const char *l2, const char *l3) {
+  greyClear(0);
+  greyText(0, 0, l1, 15);
+  greyText(0, 10, l2, 12);
+  greyText(0, 20, l3, 12);
+  lcdFlush();
+}
+
+#endif
+
+void webSocketEvent(uint8_t num, WStype_t type, uint8_t *payload, size_t length) {
+  switch (type) {
     case WStype_DISCONNECTED:
       Serial.printf("[%u] Disconnected!\n", num);
       break;
@@ -88,7 +247,31 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length
       break;
     }
     case WStype_BIN: {
-      // Expect binary frame: [0]=type('M' or 0x4D), [1..2]=width, [3..4]=height, [5...] = raw XBM bytes
+#if USE_SSD1327
+      // Greyscale frame: [0]='G', [1..2]=w, [3..4]=h, [5]=bpp, [6..]=raw 4bpp bytes
+      if (length >= 6 && payload[0] == 'G') {
+        uint16_t w = (payload[1] << 8) | payload[2];
+        uint16_t h = (payload[3] << 8) | payload[4];
+        uint8_t bpp = payload[5];
+        size_t expected = (size_t)w * h / 2;
+        if (w == MAP_W && h == MAP_H && bpp == 4 && (length - 6) >= expected) {
+          memcpy(greyFrame, payload + 6, expected);
+          hasMap = true;
+          lastMapMs = millis();
+          drawMap();
+          Serial.println("Grey map updated");
+          return;
+        }
+      }
+      if (length == GREY_BYTES) {
+        memcpy(greyFrame, payload, length);
+        hasMap = true;
+        lastMapMs = millis();
+        drawMap();
+        Serial.println("Grey map updated (raw)");
+        return;
+      }
+#else
       if (length >= 5 && payload[0] == 'M') {
         uint16_t w = (payload[1] << 8) | payload[2];
         uint16_t h = (payload[3] << 8) | payload[4];
@@ -102,7 +285,6 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length
           return;
         }
       }
-      // Alternative: raw bytes only
       if (length == (MAP_W * MAP_H) / 8) {
         memcpy(mapBitmap, payload, length);
         hasMap = true;
@@ -111,17 +293,13 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length
         Serial.println("Map bitmap updated (raw)");
         return;
       }
+#endif
       break;
     }
     case WStype_TEXT: {
-      Serial.printf("[%u] Text: %s\n", num, payload);
       JsonDocument doc;
       DeserializationError error = deserializeJson(doc, payload, length);
-      if (error) {
-        Serial.print("JSON parse failed: ");
-        Serial.println(error.c_str());
-        return;
-      }
+      if (error) return;
       if (doc["type"] == "nav") {
         nav.valid = true;
         nav.road = doc["road"] | "";
@@ -130,10 +308,7 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length
         nav.speed_kmh = doc["speed_kmh"] | 0.0;
         nav.heading = doc["heading"] | 0;
         nav.instruction = doc["instruction"] | "";
-        // If no recent map, show text nav
-        if (!hasMap || (millis() - lastMapMs > 15000)) {
-          drawTextNav();
-        }
+        if (!hasMap || (millis() - lastMapMs > 15000)) drawTextNav();
       } else if (doc["type"] == "clear_map") {
         hasMap = false;
       }
@@ -147,32 +322,27 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t * payload, size_t length
 void setup() {
   Serial.begin(115200);
   delay(100);
+
+#if USE_SSD1327
+  lcdInit();
+  showBoot("Map Watch", "SSD1327", "Connecting...");
+#else
   u8g2.begin();
-  u8g2.clearBuffer();
-  u8g2.setFont(u8g2_font_6x10_tf);
-  u8g2.drawStr(0, 10, "Map Watch");
-  u8g2.drawStr(0, 30, "NodeMCU");
-  u8g2.drawStr(0, 50, "Connecting WiFi...");
-  u8g2.sendBuffer();
-  
+  showBoot("Map Watch", "NodeMCU", "Connecting WiFi...");
+#endif
+
   WiFiManager wm;
-  // wm.resetSettings(); // uncomment to reset
   bool res = wm.autoConnect("MapWatch-AP");
-  if(!res) {
+  if (!res) {
     Serial.println("Failed to connect");
     ESP.restart();
   }
-  
-  Serial.println("WiFi connected");
+
   Serial.print("IP: ");
   Serial.println(WiFi.localIP());
-  
-  u8g2.clearBuffer();
-  u8g2.drawStr(0, 10, "Map Watch");
-  u8g2.drawStr(0, 30, WiFi.localIP().toString().c_str());
-  u8g2.drawStr(0, 50, "WS:81");
-  u8g2.sendBuffer();
-  
+
+  showBoot("Map Watch", WiFi.localIP().toString().c_str(), "WS:81");
+
   webSocket.begin();
   webSocket.onEvent(webSocketEvent);
   delay(2000);
@@ -182,25 +352,15 @@ void setup() {
 
 void loop() {
   webSocket.loop();
-  // If no map for a while and we have nav data, fallback to text
   if (hasMap && (millis() - lastMapMs > 20000)) {
     hasMap = false;
     if (nav.valid) drawTextNav();
-  }
-  if (!hasMap && nav.valid && (millis() % 5000 < 100)) {
-    // refresh text nav occasionally
-    drawTextNav();
   }
   if (!hasMap && !nav.valid) {
     static unsigned long last = 0;
     if (millis() - last > 5000) {
       last = millis();
-      u8g2.clearBuffer();
-      u8g2.setFont(u8g2_font_6x10_tf);
-      u8g2.drawStr(0, 10, "Map Watch");
-      u8g2.drawStr(0, 30, "Waiting for app...");
-      u8g2.drawStr(0, 50, WiFi.localIP().toString().c_str());
-      u8g2.sendBuffer();
+      showBoot("Map Watch", "Waiting for app...", WiFi.localIP().toString().c_str());
     }
   }
 }

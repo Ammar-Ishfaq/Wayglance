@@ -120,9 +120,13 @@ class OffscreenMapRenderer @Inject constructor(
         return Bitmap.createBitmap(full, crop.left, crop.top, crop.width(), crop.height())
     }
 
-    private fun blankFrame(settings: AppSettings): Bitmap =
-        Bitmap.createBitmap(Constants.OLED_WIDTH, Constants.OLED_HEIGHT, Bitmap.Config.ARGB_8888)
-            .apply { eraseColor(if (settings.invertDither) Color.BLACK else Color.WHITE) }
+    private fun blankFrame(settings: AppSettings): Bitmap {
+        val panel = settings.panelType
+        // Greyscale keeps the map's natural light paper; only the 1-bit panel is inverted.
+        val background = if (!panel.grey && settings.invertDither) Color.BLACK else Color.WHITE
+        return Bitmap.createBitmap(panel.width, panel.height, Bitmap.Config.ARGB_8888)
+            .apply { eraseColor(background) }
+    }
 
     private fun drawFrame(view: MapView, settings: AppSettings): Bitmap {
         val bitmap = blankFrame(settings)
@@ -145,8 +149,8 @@ class OffscreenMapRenderer @Inject constructor(
         viewport: CaptureViewport?
     ): MapView {
         // Render on the exact OLED grid so the frame is a 1:1 crop of the box, with no downscale.
-        val width = Constants.OLED_WIDTH
-        val height = Constants.OLED_HEIGHT
+        val width = settings.panelType.width
+        val height = settings.panelType.height
         val view = obtainMapView(settings)
         view.measure(
             android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY),
