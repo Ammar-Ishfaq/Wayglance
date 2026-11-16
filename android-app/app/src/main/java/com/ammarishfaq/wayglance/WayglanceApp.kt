@@ -6,7 +6,7 @@ import org.osmdroid.config.Configuration
 import java.io.File
 
 @HiltAndroidApp
-class MapWatchApp : Application() {
+class WayglanceApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val osmConfig = Configuration.getInstance()

@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "MapWatch"
+rootProject.name = "Wayglance"
 include(":app")

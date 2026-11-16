@@ -41,7 +41,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @AndroidEntryPoint
-class MapWatchService : Service() {
+class WayglanceService : Service() {
 
     @Inject lateinit var socket: DeviceSocket
     @Inject lateinit var controller: NavigationController
@@ -184,7 +184,7 @@ class MapWatchService : Service() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Map Watch",
+                "Wayglance",
                 NotificationManager.IMPORTANCE_LOW
             )
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
@@ -201,17 +201,17 @@ class MapWatchService : Service() {
             .build()
 
     companion object {
-        private const val CHANNEL_ID = "mapwatch"
+        private const val CHANNEL_ID = "wayglance"
         private const val NOTIFICATION_ID = 1
         const val ACTION_STOP = "com.ammarishfaq.wayglance.STOP"
 
         fun start(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, MapWatchService::class.java))
+            ContextCompat.startForegroundService(context, Intent(context, WayglanceService::class.java))
         }
 
         fun stop(context: Context) {
             context.startService(
-                Intent(context, MapWatchService::class.java).setAction(ACTION_STOP)
+                Intent(context, WayglanceService::class.java).setAction(ACTION_STOP)
             )
         }
     }

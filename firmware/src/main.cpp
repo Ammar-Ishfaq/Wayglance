@@ -383,14 +383,14 @@ void setup() {
 
 #if USE_SSD1327
   lcdInit();
-  showBoot("Map Watch", "SSD1327", "Connecting...");
+  showBoot("Wayglance", "SSD1327", "Connecting...");
 #else
   u8g2.begin();
-  showBoot("Map Watch", "NodeMCU", "Connecting WiFi...");
+  showBoot("Wayglance", "NodeMCU", "Connecting WiFi...");
 #endif
 
   WiFiManager wm;
-  bool res = wm.autoConnect("MapWatch-AP");
+  bool res = wm.autoConnect("Wayglance-AP");
   if (!res) {
     Serial.println("Failed to connect");
     ESP.restart();
@@ -399,7 +399,7 @@ void setup() {
   Serial.print("IP: ");
   Serial.println(WiFi.localIP());
 
-  showBoot("Map Watch", WiFi.localIP().toString().c_str(), "WS:81");
+  showBoot("Wayglance", WiFi.localIP().toString().c_str(), "WS:81");
 
   webSocket.begin();
   webSocket.onEvent(webSocketEvent);
@@ -418,7 +418,7 @@ void loop() {
     static unsigned long last = 0;
     if (millis() - last > 5000) {
       last = millis();
-      showBoot("Map Watch", "Waiting for app...", WiFi.localIP().toString().c_str());
+      showBoot("Wayglance", "Waiting for app...", WiFi.localIP().toString().c_str());
     }
   }
 }

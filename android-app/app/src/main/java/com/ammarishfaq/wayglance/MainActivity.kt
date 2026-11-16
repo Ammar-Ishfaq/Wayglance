@@ -12,7 +12,7 @@ import androidx.lifecycle.lifecycleScope
 import com.ammarishfaq.wayglance.ui.navigation.AppNavHost
 import com.ammarishfaq.wayglance.ui.navigation.NavRoutes
 import com.ammarishfaq.wayglance.ui.screens.settings.SettingsViewModel
-import com.ammarishfaq.wayglance.ui.theme.MapWatchTheme
+import com.ammarishfaq.wayglance.ui.theme.WayglanceTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,7 +41,7 @@ class MainActivity : ComponentActivity() {
             val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
             val loaded by settingsViewModel.loaded.collectAsStateWithLifecycle()
 
-            MapWatchTheme(themeMode = settings.themeMode) {
+            WayglanceTheme(themeMode = settings.themeMode) {
                 if (loaded) {
                     AppNavHost(
                         startDestination = if (settings.onboardingCompleted) {

@@ -10,7 +10,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.ammarishfaq.wayglance.domain.model.ThemeMode
 
 @Composable
-fun MapWatchTheme(
+fun WayglanceTheme(
     themeMode: ThemeMode = ThemeMode.SYSTEM,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit

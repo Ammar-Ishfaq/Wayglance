@@ -79,7 +79,7 @@ import com.ammarishfaq.wayglance.data.local.TileSourceFactory
 import com.ammarishfaq.wayglance.domain.model.PanelType
 import com.ammarishfaq.wayglance.domain.nav.NavInfo
 import com.ammarishfaq.wayglance.domain.nav.NavPosition
-import com.ammarishfaq.wayglance.service.MapWatchService
+import com.ammarishfaq.wayglance.service.WayglanceService
 import com.ammarishfaq.wayglance.ui.screens.oled.OledViewModel
 import com.ammarishfaq.wayglance.ui.screens.oled.PanelOff
 import com.ammarishfaq.wayglance.ui.screens.oled.frameToImageBitmap
@@ -336,7 +336,7 @@ fun PreviewScreenContent(
                 info = navInfo,
                 onStop = {
                     viewModel.setNavigating(false)
-                    MapWatchService.stop(context)
+                    WayglanceService.stop(context)
                 },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
@@ -365,10 +365,10 @@ fun PreviewScreenContent(
                 },
                 onStartNavigation = {
                     viewModel.setNavigating(true)
-                    MapWatchService.start(context)
+                    WayglanceService.start(context)
                 },
                 onToggleStreaming = {
-                    if (active) MapWatchService.stop(context) else MapWatchService.start(context)
+                    if (active) WayglanceService.stop(context) else WayglanceService.start(context)
                 }
             )
         }
