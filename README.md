@@ -26,6 +26,15 @@ Display a clean mini map preview (Samsung watch style) + key nav info on a small
 3. **Android App**: Install the custom app, grant location permissions, connect to `ws://<NODEMCU_IP>:81`. The app will render OSM via OSMDroid, generate the 128x64 bitmap, and send it.
 4. **Display**: Map preview takes priority when bitmap received; falls back to turn/road/distance/speed if none.
 
+## License
+Copyright (C) 2026 Ammar Ishfaq
+
+This project (Android app, firmware and tools) is licensed under the **GNU General Public License v3.0**. See [`LICENSE`](LICENSE).
+
+You may use, modify and redistribute it, including commercially, but any distributed copy or derivative (modified app builds, firmware binaries, forks) must be released under GPL-3.0 with its full source code. It cannot be relicensed or shipped as a closed-source product.
+
+Map data is separate: © OpenStreetMap contributors under the ODbL, see [`docs/ATTRIBUTION.md`](docs/ATTRIBUTION.md).
+
 ## Communication
 See [`docs/protocol.md`](docs/protocol.md) for JSON + binary bitmap protocol.
 
