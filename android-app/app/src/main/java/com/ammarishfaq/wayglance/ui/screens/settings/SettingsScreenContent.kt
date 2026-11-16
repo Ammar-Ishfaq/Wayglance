@@ -2,6 +2,8 @@ package com.ammarishfaq.wayglance.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +36,7 @@ import com.ammarishfaq.wayglance.core.common.Constants
 import com.ammarishfaq.wayglance.domain.model.PanelType
 import com.ammarishfaq.wayglance.domain.model.ThemeMode
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreenContent(
     viewModel: SettingsViewModel = hiltViewModel()
@@ -93,7 +96,7 @@ fun SettingsScreenContent(
 
         SectionTitle("Map & rendering")
         Text("OLED panel", style = MaterialTheme.typography.bodyMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PanelType.entries.forEach { panel ->
                 FilterChip(
                     selected = settings.panelType == panel,
@@ -103,8 +106,8 @@ fun SettingsScreenContent(
             }
         }
         Text(
-            "128x128 grey (SSD1327) shows the full map with 16 real shades and no dithering. " +
-                "128x64 1-bit (SSD1306) shows a dithered preview.",
+            "1-bit panels (0.96\" 128x64, 0.91\" 128x32) draw roads and the route as crisp lines " +
+                "from vector tiles. 128x128 grey (SSD1327) shows the full map with 16 shades.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -129,7 +132,7 @@ fun SettingsScreenContent(
             Column(modifier = Modifier.weight(1f)) {
                 Text("Dither map (detail)", style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    "Off = crisp solids and lines. On = Floyd-Steinberg dither: more tones but looks like dots.",
+                    "Off = crisp vector lines (recommended). On = dithered raster map: more tones but looks like dots.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -31,8 +31,15 @@ class Raster1Bit(val width: Int, val height: Int) {
         for (i in bits.indices) bits[i] = byte
     }
 
-    /** Bresenham line with an optional vertical thickness, good enough at this resolution. */
+    /**
+     * Bresenham line stamped with a square brush of [thickness], so steep and shallow lines come out
+     * equally wide. Segments wholly outside the raster are skipped, which matters when overzoomed
+     * tiles put most of their geometry far off-frame.
+     */
     fun line(x0f: Float, y0f: Float, x1f: Float, y1f: Float, thickness: Int = 1, ink: Boolean = true) {
+        val margin = thickness.toFloat()
+        if (maxOf(x0f, x1f) < -margin || minOf(x0f, x1f) > width + margin) return
+        if (maxOf(y0f, y1f) < -margin || minOf(y0f, y1f) > height + margin) return
         var x0 = x0f.roundToInt()
         var y0 = y0f.roundToInt()
         val x1 = x1f.roundToInt()
@@ -43,8 +50,9 @@ class Raster1Bit(val width: Int, val height: Int) {
         val sy = if (y0 < y1) 1 else -1
         var err = dx + dy
         val half = (thickness - 1) / 2
+        val brush = -half..(thickness - 1 - half)
         while (true) {
-            for (o in -half..(thickness - 1 - half)) set(x0, y0 + o, ink)
+            for (oy in brush) for (ox in brush) set(x0 + ox, y0 + oy, ink)
             if (x0 == x1 && y0 == y1) break
             val e2 = 2 * err
             if (e2 >= dy) { err += dy; x0 += sx }

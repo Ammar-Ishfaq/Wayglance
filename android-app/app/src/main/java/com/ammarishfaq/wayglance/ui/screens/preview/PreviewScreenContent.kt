@@ -260,15 +260,23 @@ fun PreviewScreenContent(
         onDispose { oledViewModel.detachLiveMap(mapView) }
     }
 
-    DisposableEffect(mapView, frameWidthPx) {
+    DisposableEffect(mapView, frameWidthPx, settings.panelType) {
         val publish = {
-            val center = mapView.mapCenter
-            viewModel.updateViewport(
-                mapZoom = mapView.zoomLevelDouble,
-                frameWidthPx = frameWidthPx,
-                lat = center.latitude,
-                lon = center.longitude
-            )
+            if (mapView.width > 0) {
+                // Measure the map's real scale across its width; the box is centred on the map.
+                val projection = mapView.projection
+                val midY = mapView.height / 2
+                val west = projection.fromPixels(0, midY).longitude
+                val east = projection.fromPixels(mapView.width, midY).longitude
+                val center = mapView.mapCenter
+                viewModel.updateViewport(
+                    lonPerScreenPx = (east - west) / mapView.width,
+                    frameWidthPx = frameWidthPx,
+                    panelWidth = settings.panelType.width,
+                    lat = center.latitude,
+                    lon = center.longitude
+                )
+            }
         }
         val listener = object : MapListener {
             override fun onScroll(event: ScrollEvent?): Boolean { publish(); return false }

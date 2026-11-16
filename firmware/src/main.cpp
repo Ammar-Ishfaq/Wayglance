@@ -29,13 +29,37 @@ struct NavData {
 NavData nav;
 
 #if !USE_SSD1327
-// ============================ 128x64 1-bit SSD1306 over I2C ============================
+// ================================ 1-bit mono over I2C ================================
+// Default: 0.96" 128x64 SSD1306. Build flags select the other common modules:
+//   -DPANEL_SH1106=1  0.96"/1.3" 128x64 SH1106 (looks shifted/garbled on the SSD1306 driver)
+//   -DPANEL_128X32=1  0.91" 128x32 SSD1306 strip
+// Wiring: VCC 3V3, GND, SDA = D2 (GPIO4), SCL = D1 (GPIO5).
 #include <U8g2lib.h>
 
-U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE);
+#ifndef PANEL_SH1106
+#define PANEL_SH1106 0
+#endif
+#ifndef PANEL_128X32
+#define PANEL_128X32 0
+#endif
 
 #define MAP_W 128
+#if PANEL_128X32
+#define MAP_H 32
+U8G2_SSD1306_128X32_UNIVISION_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE);
+#elif PANEL_SH1106
 #define MAP_H 64
+U8G2_SH1106_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE);
+#else
+#define MAP_H 64
+U8G2_SSD1306_128X64_NONAME_F_HW_I2C u8g2(U8G2_R0, /* reset=*/ U8X8_PIN_NONE);
+#endif
+
+// Text baselines for the 6x10 font: three lines spread over the panel height.
+static const int ROW1 = 10;
+static const int ROW2 = MAP_H == 32 ? 21 : 30;
+static const int ROW3 = MAP_H == 32 ? 32 : 50;
+
 static unsigned char mapBitmap[(MAP_W * MAP_H) / 8];
 
 void drawTextNav() {
@@ -43,41 +67,71 @@ void drawTextNav() {
   u8g2.setFont(u8g2_font_6x10_tf);
   char spd[16];
   snprintf(spd, sizeof(spd), "%d km/h", (int)nav.speed_kmh);
-  u8g2.drawStr(0, 10, spd);
+  u8g2.drawStr(0, ROW1, spd);
   char hdg[16];
   snprintf(hdg, sizeof(hdg), "%d", nav.heading);
-  u8g2.drawStr(90, 10, hdg);
+  u8g2.drawStr(90, ROW1, hdg);
   if (nav.dist_m > 0) {
     char dst[16];
     snprintf(dst, sizeof(dst), "%d m", nav.dist_m);
-    u8g2.drawStr(0, 30, dst);
+    u8g2.drawStr(0, ROW2, dst);
   }
-  if (nav.turn.length() > 0) u8g2.drawStr(40, 30, nav.turn.c_str());
+  if (nav.turn.length() > 0) u8g2.drawStr(40, ROW2, nav.turn.c_str());
   if (nav.road.length() > 0) {
     String r = nav.road;
     if (r.length() > 20) r = r.substring(0, 20);
-    u8g2.drawStr(0, 50, r.c_str());
+    u8g2.drawStr(0, ROW3, r.c_str());
   } else if (nav.instruction.length() > 0) {
     String ins = nav.instruction;
     if (ins.length() > 20) ins = ins.substring(0, 20);
-    u8g2.drawStr(0, 50, ins.c_str());
+    u8g2.drawStr(0, ROW3, ins.c_str());
   }
   u8g2.sendBuffer();
+}
+
+// One-character turn hint for the badge drawn over the map.
+static const char *turnGlyph(const String &turn) {
+  if (turn == "left" || turn == "slight_left") return "<";
+  if (turn == "right" || turn == "slight_right") return ">";
+  if (turn == "straight") return "^";
+  if (turn == "uturn") return "U";
+  if (turn == "exit") return "X";
+  if (turn == "arrive") return "*";
+  return "";
+}
+
+// Distance to the next turn in the bottom-left corner, so the map stays useful for navigating.
+static void drawNavBadge() {
+  if (!nav.valid || nav.dist_m <= 0) return;
+  char label[16];
+  if (nav.dist_m >= 1000) {
+    snprintf(label, sizeof(label), "%s%d.%dkm", turnGlyph(nav.turn), nav.dist_m / 1000, (nav.dist_m % 1000) / 100);
+  } else {
+    snprintf(label, sizeof(label), "%s%dm", turnGlyph(nav.turn), nav.dist_m);
+  }
+  u8g2.setFont(u8g2_font_6x10_tf);
+  int w = u8g2.getStrWidth(label) + 3;
+  // Clear a box behind the text in the panel's off colour, then draw the text lit.
+  u8g2.setDrawColor(0);
+  u8g2.drawBox(0, MAP_H - 10, w, 10);
+  u8g2.setDrawColor(1);
+  u8g2.drawStr(1, MAP_H - 1, label);
 }
 
 void drawMap() {
   if (!hasMap) return;
   u8g2.clearBuffer();
   u8g2.drawXBM(0, 0, MAP_W, MAP_H, mapBitmap);
+  drawNavBadge();
   u8g2.sendBuffer();
 }
 
 void showBoot(const char *l1, const char *l2, const char *l3) {
   u8g2.clearBuffer();
   u8g2.setFont(u8g2_font_6x10_tf);
-  u8g2.drawStr(0, 10, l1);
-  u8g2.drawStr(0, 30, l2);
-  u8g2.drawStr(0, 50, l3);
+  u8g2.drawStr(0, ROW1, l1);
+  u8g2.drawStr(0, ROW2, l2);
+  u8g2.drawStr(0, ROW3, l3);
   u8g2.sendBuffer();
 }
 
@@ -308,7 +362,11 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t *payload, size_t length)
         nav.speed_kmh = doc["speed_kmh"] | 0.0;
         nav.heading = doc["heading"] | 0;
         nav.instruction = doc["instruction"] | "";
-        if (!hasMap || (millis() - lastMapMs > 15000)) drawTextNav();
+        if (!hasMap || (millis() - lastMapMs > 15000)) {
+          drawTextNav();
+        } else {
+          drawMap();  // refresh the distance badge over the current map
+        }
       } else if (doc["type"] == "clear_map") {
         hasMap = false;
       }

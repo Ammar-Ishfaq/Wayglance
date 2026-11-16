@@ -31,7 +31,10 @@ Sent as WebSocket text frames for fallback/simple UI.
 ## 2) Map Bitmap (Binary) - Recommended for "preview" look
 Send as WebSocket binary frame. Android renders OSM (OSMDroid) cropped to OLED size, dithers to 1-bit, sends bitmap.
 
-> **Implementation note:** the Android app currently sends **Option A** (raw 1024-byte XBM for 128×64).
+> **Implementation note:** the Android app currently sends **Option A** (raw 1024-byte XBM for 128×64,
+> 512 bytes for the 0.91" 128×32 panel). The frame is drawn directly at panel resolution from
+> OpenMapTiles vector tiles (roads + route + position), falling back to a dithered raster tile render
+> when vector tiles are unavailable or "Dither map" is on.
 
 ### Option A: Raw 1-bit XBM bytes (efficient)
 Send exactly `(128*64)/8 = 1024` bytes for 128x64.

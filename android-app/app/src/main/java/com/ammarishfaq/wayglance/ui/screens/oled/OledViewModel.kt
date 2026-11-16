@@ -4,7 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ammarishfaq.wayglance.data.remote.ws.ConnectionState
 import com.ammarishfaq.wayglance.data.remote.ws.DeviceSocket
-import com.ammarishfaq.wayglance.data.render.OledBitmapEncoder
+import com.ammarishfaq.wayglance.data.render.OledFrameProducer
 import com.ammarishfaq.wayglance.data.render.OffscreenMapRenderer
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import com.ammarishfaq.wayglance.domain.session.NavigationController
@@ -23,6 +23,7 @@ import javax.inject.Inject
 class OledViewModel @Inject constructor(
     private val previewStore: OledPreviewStore,
     private val renderer: OffscreenMapRenderer,
+    private val frameProducer: OledFrameProducer,
     private val settingsRepository: SettingsRepository,
     private val controller: NavigationController,
     socket: DeviceSocket
@@ -52,31 +53,14 @@ class OledViewModel @Inject constructor(
         viewModelScope.launch {
             _rendering.value = true
             try {
-                val settings = settingsRepository.current()
-                val bitmap = renderer.render(
+                val frame = frameProducer.produce(
+                    settingsRepository.current(),
                     controller.route.value,
                     controller.currentLocation.value,
-                    controller.viewport.value
+                    controller.viewport.value,
+                    controller.navigating.value
                 )
-                if (bitmap != null) {
-                    val panel = settings.panelType
-                    val payload = if (panel.grey) {
-                        OledBitmapEncoder.encodeGrey(bitmap, panel.width, panel.height)
-                    } else {
-                        val mode = if (settings.ditherMap) {
-                            OledBitmapEncoder.Mode.DITHER
-                        } else {
-                            OledBitmapEncoder.Mode.ORDERED
-                        }
-                        OledBitmapEncoder.encode(
-                            bitmap, settings.invertDither, mode, panel.width, panel.height
-                        )
-                    }
-                    previewStore.publish(
-                        OledFrame(payload, panel.grey, panel.width, panel.height),
-                        controller.statusText.value
-                    )
-                }
+                if (frame != null) previewStore.publish(frame, controller.statusText.value)
             } finally {
                 _rendering.value = false
             }

@@ -28,4 +28,11 @@ object Constants {
     const val DEFAULT_GEOCODE_BASE_URL = "https://nominatim.openstreetmap.org"
     const val DEFAULT_ROUTE_BASE_URL = "https://router.project-osrm.org"
     const val DEFAULT_USER_AGENT = "Wayglance/1.0"
+
+    /**
+     * Vector tiles (OpenMapTiles schema) for the crisp 1-bit OLED render. OpenFreeMap is free with
+     * no key and allows commercial use; attribution is in docs/ATTRIBUTION.md.
+     */
+    const val DEFAULT_VECTOR_TILEJSON_URL = "https://tiles.openfreemap.org/planet"
+    const val VECTOR_ATTRIBUTION = "OpenFreeMap © OpenMapTiles Data from OpenStreetMap"
 }

@@ -64,15 +64,14 @@ class MapViewModel @Inject constructor(
     }
 
     /** Publishes what the OLED should show, derived from the on-screen map. */
-    fun updateViewport(mapZoom: Double, frameWidthPx: Int, lat: Double, lon: Double) {
-        controller.setViewport(
-            CaptureViewport.fromMap(
-                mapZoom = mapZoom,
-                frameWidthPx = frameWidthPx,
-                centerLat = lat,
-                centerLon = lon
-            )
-        )
+    fun updateViewport(lonPerScreenPx: Double, frameWidthPx: Int, panelWidth: Int, lat: Double, lon: Double) {
+        CaptureViewport.fromMap(
+            lonPerScreenPx = lonPerScreenPx,
+            frameWidthPx = frameWidthPx,
+            panelWidth = panelWidth,
+            centerLat = lat,
+            centerLon = lon
+        )?.let { controller.setViewport(it) }
     }
 
     fun search(query: String) {

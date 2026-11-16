@@ -1,7 +1,9 @@
 package com.ammarishfaq.wayglance.data.vector
 
 import kotlin.math.PI
+import kotlin.math.floor
 import kotlin.math.ln
+import kotlin.math.pow
 import kotlin.math.sin
 
 /**
@@ -13,21 +15,38 @@ object VectorFrameRenderer {
 
     private const val TILE_SIZE = 256.0
 
-    /** Major-road classes worth showing at this size, keyed by the `class`/`type` tag. */
-    private val ROAD_WIDTHS = mapOf(
-        "motorway" to 2,
-        "trunk" to 2,
-        "primary" to 2,
-        "motorway_link" to 1,
-        "trunk_link" to 1,
-        "primary_link" to 1,
-        "secondary" to 1,
-        "tertiary" to 1
-    )
+    /** Deepest zoom the vector source serves; deeper views overzoom these tiles. */
+    const val MAX_TILE_ZOOM = 14
 
     data class TileAt(val zoom: Int, val x: Int, val y: Int, val tile: Mvt.Tile)
 
     data class Viewport(val centerLat: Double, val centerLon: Double, val zoom: Double)
+
+    data class TileId(val zoom: Int, val x: Int, val y: Int)
+
+    /** The tiles at [tileZoom] that cover a [width]x[height] frame centred on [viewport]. */
+    fun tilesCovering(viewport: Viewport, width: Int, height: Int): List<TileId> {
+        val tileZoom = tileZoomFor(viewport.zoom)
+        val tileWorld = TILE_SIZE * 2.0.pow(tileZoom)
+        // One frame pixel covers this many pixels of the tile grid.
+        val perFramePixel = 2.0.pow(tileZoom - viewport.zoom)
+        val cx = longitudeToWorldX(viewport.centerLon, tileWorld)
+        val cy = latitudeToWorldY(viewport.centerLat, tileWorld)
+        val halfW = width / 2.0 * perFramePixel
+        val halfH = height / 2.0 * perFramePixel
+        val count = 1 shl tileZoom
+        val minX = floor((cx - halfW) / TILE_SIZE).toInt()
+        val maxX = floor((cx + halfW) / TILE_SIZE).toInt()
+        val minY = floor((cy - halfH) / TILE_SIZE).toInt().coerceAtLeast(0)
+        val maxY = floor((cy + halfH) / TILE_SIZE).toInt().coerceAtMost(count - 1)
+        val out = ArrayList<TileId>()
+        for (x in minX..maxX) {
+            for (y in minY..maxY) out.add(TileId(tileZoom, Math.floorMod(x, count), y))
+        }
+        return out
+    }
+
+    fun tileZoomFor(viewZoom: Double): Int = floor(viewZoom).toInt().coerceIn(0, MAX_TILE_ZOOM)
 
     /**
      * @param lineLayers extra layer-name to thickness rules, for schemas that are not OpenMapTiles.
@@ -49,7 +68,7 @@ object VectorFrameRenderer {
         val raster = Raster1Bit(width, height)
         raster.fill(!ink)
 
-        val worldSize = TILE_SIZE * Math.pow(2.0, viewport.zoom)
+        val worldSize = TILE_SIZE * 2.0.pow(viewport.zoom)
         val originX = longitudeToWorldX(viewport.centerLon, worldSize) - width / 2.0
         val originY = latitudeToWorldY(viewport.centerLat, worldSize) - height / 2.0
 
@@ -57,22 +76,24 @@ object VectorFrameRenderer {
         fun sy(worldY: Double) = (worldY - originY).toFloat()
 
         for (tileAt in tiles) {
-            val originTileX = tileAt.x * TILE_SIZE
-            val originTileY = tileAt.y * TILE_SIZE
+            // A tile from a shallower zoom covers proportionally more frame pixels (overzoom).
+            val tileSpan = TILE_SIZE * 2.0.pow(viewport.zoom - tileAt.zoom)
+            val originTileX = tileAt.x * tileSpan
+            val originTileY = tileAt.y * tileSpan
             for (layer in tileAt.tile.layers) {
                 for (feature in layer.features) {
                     when (feature.type) {
                         Mvt.GeomType.LINESTRING -> {
-                            val thickness = thicknessFor(layer.name, feature, lineLayers) ?: continue
+                            val thickness = thicknessFor(layer.name, feature, viewport.zoom, lineLayers) ?: continue
                             for (path in feature.geometry) {
                                 for (i in 0 until path.size - 1) {
                                     val a = path[i]
                                     val b = path[i + 1]
                                     raster.line(
-                                        sx(originTileX + a.x * TILE_SIZE),
-                                        sy(originTileY + a.y * TILE_SIZE),
-                                        sx(originTileX + b.x * TILE_SIZE),
-                                        sy(originTileY + b.y * TILE_SIZE),
+                                        sx(originTileX + a.x * tileSpan),
+                                        sy(originTileY + a.y * tileSpan),
+                                        sx(originTileX + b.x * tileSpan),
+                                        sy(originTileY + b.y * tileSpan),
                                         thickness,
                                         ink
                                     )
@@ -85,8 +106,8 @@ object VectorFrameRenderer {
                                 val xs = FloatArray(path.size)
                                 val ys = FloatArray(path.size)
                                 path.forEachIndexed { index, pt ->
-                                    xs[index] = sx(originTileX + pt.x * TILE_SIZE)
-                                    ys[index] = sy(originTileY + pt.y * TILE_SIZE)
+                                    xs[index] = sx(originTileX + pt.x * tileSpan)
+                                    ys[index] = sy(originTileY + pt.y * tileSpan)
                                 }
                                 raster.fillPolygon(xs, ys, ink)
                             }
@@ -97,35 +118,50 @@ object VectorFrameRenderer {
             }
         }
 
-        // Route on top, always the boldest element.
+        // Route on top, always the boldest element. A background-coloured halo is cleared first so
+        // the route reads as its own line instead of merging into the roads it follows.
         if (route.size >= 2) {
-            for (i in 0 until route.size - 1) {
-                val a = route[i]
-                val b = route[i + 1]
-                raster.line(
-                    sx(longitudeToWorldX(a.second, worldSize)),
-                    sy(latitudeToWorldY(a.first, worldSize)),
-                    sx(longitudeToWorldX(b.second, worldSize)),
-                    sy(latitudeToWorldY(b.first, worldSize)),
-                    3,
-                    ink
-                )
-            }
+            val xs = FloatArray(route.size) { sx(longitudeToWorldX(route[it].second, worldSize)) }
+            val ys = FloatArray(route.size) { sy(latitudeToWorldY(route[it].first, worldSize)) }
+            for (i in 0 until route.size - 1) raster.line(xs[i], ys[i], xs[i + 1], ys[i + 1], ROUTE_HALO, !ink)
+            for (i in 0 until route.size - 1) raster.line(xs[i], ys[i], xs[i + 1], ys[i + 1], ROUTE_WIDTH, ink)
         }
 
+        // Current position: a ring with a cleared centre, so it is distinct from the route line.
         current?.let {
             val cx = sx(longitudeToWorldX(it.second, worldSize)).toInt()
             val cy = sy(latitudeToWorldY(it.first, worldSize)).toInt()
+            for (dy in -3..3) for (dx in -3..3) raster.set(cx + dx, cy + dy, !ink)
             for (dy in -2..2) for (dx in -2..2) raster.set(cx + dx, cy + dy, ink)
+            raster.set(cx, cy, !ink)
         }
 
         return raster.toXbm()
     }
 
-    private fun thicknessFor(layerName: String, feature: Mvt.Feature, lineLayers: Map<String, Int>): Int? {
+    private const val ROUTE_WIDTH = 3
+    private const val ROUTE_HALO = 5
+
+    /**
+     * Stroke width for an OpenMapTiles `transportation` feature, or null to skip it. Smaller
+     * streets only appear once zoomed in far enough that they don't turn the frame into a mesh.
+     */
+    private fun thicknessFor(
+        layerName: String,
+        feature: Mvt.Feature,
+        zoom: Double,
+        lineLayers: Map<String, Int>
+    ): Int? {
         if (layerName == "transportation") {
             val roadClass = feature.tag("class") ?: feature.tag("type") ?: return null
-            return ROAD_WIDTHS[roadClass]
+            return when (roadClass) {
+                "motorway", "trunk", "primary" -> 2
+                "secondary" -> if (zoom >= 14.0) 2 else 1
+                "motorway_link", "trunk_link", "primary_link", "tertiary" -> 1
+                "minor", "residential", "unclassified" -> if (zoom >= 14.0) 1 else null
+                "service" -> if (zoom >= 16.0) 1 else null
+                else -> null
+            }
         }
         return lineLayers[layerName]
     }

@@ -1,13 +1,12 @@
 package com.ammarishfaq.wayglance.domain.session
 
-import com.ammarishfaq.wayglance.core.common.Constants
-
 /**
  * What the OLED should show, taken from the on-screen frame box.
  *
- * The OLED frame is a crop of the map inside the box. [zoom] is the map zoom at which the box's
- * pixels map 1:1 onto the OLED's 128x64 grid, so the panel shows the same ground the box covers.
- * Zooming the map changes [zoom] and therefore what the panel shows, while the box stays put.
+ * The OLED frame is a crop of the map inside the box. [zoom] is the Web-Mercator zoom (256px
+ * tiles) at which the box's ground maps 1:1 onto the panel's pixel grid, so the panel shows the
+ * same ground the box covers. Zooming the map changes [zoom] and therefore what the panel shows,
+ * while the box stays put.
  */
 data class CaptureViewport(
     val centerLat: Double,
@@ -16,25 +15,28 @@ data class CaptureViewport(
 ) {
     companion object {
         /**
-         * @param mapZoom osmdroid's current zoom level
+         * Derived from the map's measured scale rather than its zoom level: osmdroid scales tiles
+         * to screen density, so its zoom level alone does not say how much ground a pixel covers.
+         *
+         * @param lonPerScreenPx degrees of longitude per on-screen map pixel
          * @param frameWidthPx width of the on-screen frame in pixels
+         * @param panelWidth width of the OLED in pixels
          */
-        fun fromMap(mapZoom: Double, frameWidthPx: Int, centerLat: Double, centerLon: Double): CaptureViewport {
-            // Ground per OLED pixel must equal ground per box pixel. Each box pixel covers
-            // Constants.OLED_WIDTH / frameWidthPx OLED pixels, so zoom the map in by log2 of that ratio.
-            val ratio = if (frameWidthPx > 0) {
-                Constants.OLED_WIDTH.toDouble() / frameWidthPx
-            } else {
-                1.0
-            }
-            return CaptureViewport(
-                centerLat = centerLat,
-                centerLon = centerLon,
-                zoom = mapZoom + log2(ratio)
-            )
+        fun fromMap(
+            lonPerScreenPx: Double,
+            frameWidthPx: Int,
+            panelWidth: Int,
+            centerLat: Double,
+            centerLon: Double
+        ): CaptureViewport? {
+            if (lonPerScreenPx <= 0.0 || frameWidthPx <= 0 || panelWidth <= 0) return null
+            // The panel's width must span the same longitude as the box.
+            val lonPerPanelPx = lonPerScreenPx * frameWidthPx / panelWidth
+            // At zoom z one 256px-tile pixel spans 360 / (256 * 2^z) degrees of longitude.
+            val zoom = log2(360.0 / (256.0 * lonPerPanelPx))
+            return CaptureViewport(centerLat, centerLon, zoom)
         }
 
-        private fun log2(value: Double): Double =
-            if (value > 0) Math.log(value) / Math.log(2.0) else 0.0
+        private fun log2(value: Double): Double = Math.log(value) / Math.log(2.0)
     }
 }
