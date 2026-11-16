@@ -28,6 +28,7 @@ class AppPreferences @Inject constructor(
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DEVICE_HOST = stringPreferencesKey("device_host")
         val DEVICE_PORT = intPreferencesKey("device_port")
+        val DEVICE_PAIRING_CODE = stringPreferencesKey("device_pairing_code")
         val TILE_URL = stringPreferencesKey("tile_url_template")
         val TILE_ATTRIBUTION = stringPreferencesKey("tile_attribution")
         val GEOCODE_BASE = stringPreferencesKey("geocode_base_url")
@@ -46,6 +47,7 @@ class AppPreferences @Inject constructor(
                 ?: ThemeMode.SYSTEM,
             deviceHost = prefs[Keys.DEVICE_HOST] ?: Constants.DEFAULT_DEVICE_HOST,
             devicePort = prefs[Keys.DEVICE_PORT] ?: Constants.DEFAULT_WS_PORT,
+            devicePairingCode = prefs[Keys.DEVICE_PAIRING_CODE] ?: "",
             tileUrlTemplate = prefs[Keys.TILE_URL] ?: Constants.DEFAULT_TILE_URL_TEMPLATE,
             tileAttribution = prefs[Keys.TILE_ATTRIBUTION] ?: Constants.ATTRIBUTION,
             geocodeBaseUrl = prefs[Keys.GEOCODE_BASE] ?: Constants.DEFAULT_GEOCODE_BASE_URL,
@@ -63,9 +65,10 @@ class AppPreferences @Inject constructor(
     suspend fun setThemeMode(mode: ThemeMode) =
         context.dataStore.edit { it[Keys.THEME_MODE] = mode.name }
 
-    suspend fun setDevice(host: String, port: Int) = context.dataStore.edit {
+    suspend fun setDevice(host: String, port: Int, pairingCode: String) = context.dataStore.edit {
         it[Keys.DEVICE_HOST] = host
         it[Keys.DEVICE_PORT] = port
+        it[Keys.DEVICE_PAIRING_CODE] = pairingCode
     }
 
     suspend fun setTileSource(urlTemplate: String, attribution: String) = context.dataStore.edit {

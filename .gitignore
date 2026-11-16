@@ -24,6 +24,7 @@ build/
 # Keystore files
 *.jks
 *.keystore
+keystore.properties
 
 # Android Studio
 navigationEditorReleaseOutput/

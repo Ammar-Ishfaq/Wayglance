@@ -1,5 +1,8 @@
 #include <Arduino.h>
 #include <ESP8266WiFi.h>
+#include <ESP8266mDNS.h>
+#include <ArduinoOTA.h>
+#include <EEPROM.h>
 #include <WiFiManager.h>
 #include <WebSocketsServer.h>
 #include <ArduinoJson.h>
@@ -17,16 +20,45 @@ WebSocketsServer webSocket = WebSocketsServer(81);
 static bool hasMap = false;
 static unsigned long lastMapMs = 0;
 
+// Fixed-size buffers instead of String: nav messages arrive every few seconds for hours, and
+// repeated String allocations fragment the ESP8266's small heap. 20 chars is all a line can show.
 struct NavData {
-  String road;
-  String turn;
+  char road[21];
+  char turn[16];
   int dist_m;
   float speed_kmh;
   int heading;
-  String instruction;
+  char instruction[21];
   bool valid;
 };
 NavData nav;
+
+// -------------------------------------------------------------------------------------------------
+// Pairing. A random 6-digit code is created on first boot and kept in flash. It is shown on the
+// panel; the app must send it in its hello before frames are accepted, it protects OTA updates,
+// and it forms the setup AP password, so a neighbour on the same WiFi can't drive the display.
+// -------------------------------------------------------------------------------------------------
+static const char *HOSTNAME = "wayglance";
+static const uint8_t EEPROM_MAGIC[2] = {'W', 'G'};
+static char pairCode[7];
+static bool authed[WEBSOCKETS_SERVER_CLIENT_MAX];
+
+static void loadPairCode() {
+  EEPROM.begin(8);
+  uint32_t code = 0;
+  if (EEPROM.read(0) == EEPROM_MAGIC[0] && EEPROM.read(1) == EEPROM_MAGIC[1]) {
+    EEPROM.get(2, code);
+  }
+  if (code < 100000 || code > 999999) {
+    code = 100000 + ESP.random() % 900000;
+    EEPROM.write(0, EEPROM_MAGIC[0]);
+    EEPROM.write(1, EEPROM_MAGIC[1]);
+    EEPROM.put(2, code);
+    EEPROM.commit();
+  }
+  EEPROM.end();
+  snprintf(pairCode, sizeof(pairCode), "%06lu", (unsigned long)code);
+}
 
 #if !USE_SSD1327
 // ================================ 1-bit mono over I2C ================================
@@ -76,27 +108,23 @@ void drawTextNav() {
     snprintf(dst, sizeof(dst), "%d m", nav.dist_m);
     u8g2.drawStr(0, ROW2, dst);
   }
-  if (nav.turn.length() > 0) u8g2.drawStr(40, ROW2, nav.turn.c_str());
-  if (nav.road.length() > 0) {
-    String r = nav.road;
-    if (r.length() > 20) r = r.substring(0, 20);
-    u8g2.drawStr(0, ROW3, r.c_str());
-  } else if (nav.instruction.length() > 0) {
-    String ins = nav.instruction;
-    if (ins.length() > 20) ins = ins.substring(0, 20);
-    u8g2.drawStr(0, ROW3, ins.c_str());
+  if (nav.turn[0]) u8g2.drawStr(40, ROW2, nav.turn);
+  if (nav.road[0]) {
+    u8g2.drawStr(0, ROW3, nav.road);
+  } else if (nav.instruction[0]) {
+    u8g2.drawStr(0, ROW3, nav.instruction);
   }
   u8g2.sendBuffer();
 }
 
 // One-character turn hint for the badge drawn over the map.
-static const char *turnGlyph(const String &turn) {
-  if (turn == "left" || turn == "slight_left") return "<";
-  if (turn == "right" || turn == "slight_right") return ">";
-  if (turn == "straight") return "^";
-  if (turn == "uturn") return "U";
-  if (turn == "exit") return "X";
-  if (turn == "arrive") return "*";
+static const char *turnGlyph(const char *turn) {
+  if (!strcmp(turn, "left") || !strcmp(turn, "slight_left")) return "<";
+  if (!strcmp(turn, "right") || !strcmp(turn, "slight_right")) return ">";
+  if (!strcmp(turn, "straight")) return "^";
+  if (!strcmp(turn, "uturn")) return "U";
+  if (!strcmp(turn, "exit")) return "X";
+  if (!strcmp(turn, "arrive")) return "*";
   return "";
 }
 
@@ -267,10 +295,7 @@ void drawTextNav() {
     snprintf(dst, sizeof(dst), "%d", nav.dist_m);
     greyText(0, 10, dst, 15);
   }
-  if (nav.road.length() > 0) {
-    String r = nav.road.substring(0, 20);
-    greyText(0, 20, r.c_str(), 12);
-  }
+  if (nav.road[0]) greyText(0, 20, nav.road, 12);
   lcdFlush();
 }
 
@@ -292,15 +317,18 @@ void showBoot(const char *l1, const char *l2, const char *l3) {
 void webSocketEvent(uint8_t num, WStype_t type, uint8_t *payload, size_t length) {
   switch (type) {
     case WStype_DISCONNECTED:
+      if (num < WEBSOCKETS_SERVER_CLIENT_MAX) authed[num] = false;
       Serial.printf("[%u] Disconnected!\n", num);
       break;
     case WStype_CONNECTED: {
+      // Nothing is accepted until the client's hello carries the pairing code.
+      if (num < WEBSOCKETS_SERVER_CLIENT_MAX) authed[num] = false;
       IPAddress ip = webSocket.remoteIP(num);
       Serial.printf("[%u] Connected from %d.%d.%d.%d\n", num, ip[0], ip[1], ip[2], ip[3]);
-      webSocket.sendTXT(num, "{\"type\":\"ack\",\"status\":\"ok\"}");
       break;
     }
     case WStype_BIN: {
+      if (num >= WEBSOCKETS_SERVER_CLIENT_MAX || !authed[num]) return;
 #if USE_SSD1327
       // Greyscale frame: [0]='G', [1..2]=w, [3..4]=h, [5]=bpp, [6..]=raw 4bpp bytes
       if (length >= 6 && payload[0] == 'G') {
@@ -354,14 +382,27 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t *payload, size_t length)
       JsonDocument doc;
       DeserializationError error = deserializeJson(doc, payload, length);
       if (error) return;
+      if (doc["type"] == "hello") {
+        const char *key = doc["key"] | "";
+        if (num < WEBSOCKETS_SERVER_CLIENT_MAX && strcmp(key, pairCode) == 0) {
+          authed[num] = true;
+          webSocket.sendTXT(num, "{\"type\":\"ack\",\"status\":\"ok\"}");
+        } else {
+          Serial.printf("[%u] Wrong pairing code\n", num);
+          webSocket.sendTXT(num, "{\"type\":\"ack\",\"status\":\"unauthorized\"}");
+          webSocket.disconnect(num);
+        }
+        return;
+      }
+      if (num >= WEBSOCKETS_SERVER_CLIENT_MAX || !authed[num]) return;
       if (doc["type"] == "nav") {
         nav.valid = true;
-        nav.road = doc["road"] | "";
-        nav.turn = doc["turn"] | "none";
+        strlcpy(nav.road, doc["road"] | "", sizeof(nav.road));
+        strlcpy(nav.turn, doc["turn"] | "none", sizeof(nav.turn));
         nav.dist_m = doc["dist_m"] | 0;
         nav.speed_kmh = doc["speed_kmh"] | 0.0;
         nav.heading = doc["heading"] | 0;
-        nav.instruction = doc["instruction"] | "";
+        strlcpy(nav.instruction, doc["instruction"] | "", sizeof(nav.instruction));
         if (!hasMap || (millis() - lastMapMs > 15000)) {
           drawTextNav();
         } else {
@@ -389,8 +430,20 @@ void setup() {
   showBoot("Wayglance", "NodeMCU", "Connecting WiFi...");
 #endif
 
+  loadPairCode();
+  char codeLine[24];
+  snprintf(codeLine, sizeof(codeLine), "Code %s", pairCode);
+
+  // The setup AP is protected too: its password is "wg" + the pairing code, shown on the panel.
+  static char apPass[9];
+  snprintf(apPass, sizeof(apPass), "wg%s", pairCode);
   WiFiManager wm;
-  bool res = wm.autoConnect("Wayglance-AP");
+  wm.setAPCallback([](WiFiManager *) {
+    char passLine[24];
+    snprintf(passLine, sizeof(passLine), "Pass %s", apPass);
+    showBoot("WiFi: Wayglance-AP", passLine, "Open 192.168.4.1");
+  });
+  bool res = wm.autoConnect("Wayglance-AP", apPass);
   if (!res) {
     Serial.println("Failed to connect");
     ESP.restart();
@@ -398,8 +451,17 @@ void setup() {
 
   Serial.print("IP: ");
   Serial.println(WiFi.localIP());
+  Serial.printf("Pairing code: %s\n", pairCode);
 
-  showBoot("Wayglance", WiFi.localIP().toString().c_str(), "WS:81");
+  // OTA firmware updates over WiFi, protected by the pairing code. ArduinoOTA also starts mDNS
+  // as wayglance.local; the extra service record lets the app find the board without an IP.
+  ArduinoOTA.setHostname(HOSTNAME);
+  ArduinoOTA.setPassword(pairCode);
+  ArduinoOTA.onStart([]() { showBoot("Wayglance", "Updating firmware", "Keep power on"); });
+  ArduinoOTA.begin();
+  MDNS.addService("wayglance", "tcp", 81);
+
+  showBoot("Wayglance", WiFi.localIP().toString().c_str(), codeLine);
 
   webSocket.begin();
   webSocket.onEvent(webSocketEvent);
@@ -409,6 +471,8 @@ void setup() {
 }
 
 void loop() {
+  ArduinoOTA.handle();
+  MDNS.update();
   webSocket.loop();
   if (hasMap && (millis() - lastMapMs > 20000)) {
     hasMap = false;
@@ -418,7 +482,9 @@ void loop() {
     static unsigned long last = 0;
     if (millis() - last > 5000) {
       last = millis();
-      showBoot("Wayglance", "Waiting for app...", WiFi.localIP().toString().c_str());
+      char codeLine[24];
+      snprintf(codeLine, sizeof(codeLine), "Code %s", pairCode);
+      showBoot("Waiting for app", WiFi.localIP().toString().c_str(), codeLine);
     }
   }
 }

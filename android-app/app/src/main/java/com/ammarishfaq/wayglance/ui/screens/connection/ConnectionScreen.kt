@@ -1,5 +1,7 @@
 package com.ammarishfaq.wayglance.ui.screens.connection
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,6 +19,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,15 +47,26 @@ fun ConnectionScreen(
 ) {
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     val state by connectionViewModel.state.collectAsStateWithLifecycle()
+    val scanning by connectionViewModel.scanning.collectAsStateWithLifecycle()
+    val found by connectionViewModel.found.collectAsStateWithLifecycle()
 
     // Seed from the saved settings; re-seeds once DataStore delivers the persisted value.
     var host by remember(settings.deviceHost) { mutableStateOf(settings.deviceHost) }
     var port by remember(settings.devicePort) { mutableStateOf(settings.devicePort.toString()) }
+    var code by remember(settings.devicePairingCode) { mutableStateOf(settings.devicePairingCode) }
 
     LaunchedEffect(state) {
         if (state is ConnectionState.Connected) {
-            settingsViewModel.setDevice(host.trim(), port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT)
+            settingsViewModel.setDevice(host.trim(), port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT, code.trim())
             onEnter()
+        }
+    }
+
+    // A single board found: fill it in so the user only has to type the code.
+    LaunchedEffect(found) {
+        found?.singleOrNull()?.let {
+            host = it.host
+            port = it.port.toString()
         }
     }
 
@@ -65,16 +79,47 @@ fun ConnectionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                "Send your route preview to the NodeMCU OLED over WebSocket (ws://IP:81).",
+                "Power on the Wayglance board on the same WiFi. Its IP and 6-digit pairing code " +
+                    "are shown on the OLED.",
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium
             )
             Spacer(Modifier.height(16.dp))
+            OutlinedButton(
+                onClick = { connectionViewModel.findDevices() },
+                enabled = !scanning,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                if (scanning) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.size(8.dp))
+                }
+                Text(if (scanning) "Searching…" else "Find device on WiFi")
+            }
+            found?.let { devices ->
+                if (devices.isEmpty()) {
+                    Text(
+                        "No board found. Check it is on the same WiFi, or type the IP from the OLED.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                } else if (devices.size > 1) {
+                    devices.forEach { device ->
+                        TextButton(onClick = {
+                            host = device.host
+                            port = device.port.toString()
+                        }) { Text("${device.name} · ${device.host}") }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = host,
                 onValueChange = { host = it },
@@ -91,15 +136,25 @@ fun ConnectionScreen(
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth()
             )
+            Spacer(Modifier.height(8.dp))
+            OutlinedTextField(
+                value = code,
+                onValueChange = { input -> code = input.filter { it.isDigit() }.take(6) },
+                label = { Text("Pairing code (on the OLED)") },
+                singleLine = true,
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                modifier = Modifier.fillMaxWidth()
+            )
             Spacer(Modifier.height(16.dp))
             Button(
                 onClick = {
                     connectionViewModel.connect(
                         host.trim(),
-                        port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT
+                        port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT,
+                        code.trim()
                     )
                 },
-                enabled = host.isNotBlank() && !connecting,
+                enabled = host.isNotBlank() && code.length == 6 && !connecting,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (connecting) {
@@ -128,9 +183,10 @@ fun ConnectionScreen(
             }
             Spacer(Modifier.height(24.dp))
             Text(
-                "Map data: © OpenStreetMap contributors (ODbL)",
+                Constants.MAP_CREDITS,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
         }
     }

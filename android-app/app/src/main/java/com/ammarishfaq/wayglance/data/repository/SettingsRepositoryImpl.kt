@@ -23,8 +23,8 @@ class SettingsRepositoryImpl @Inject constructor(
         prefs.setThemeMode(mode)
     }
 
-    override suspend fun setDevice(host: String, port: Int) {
-        prefs.setDevice(host, port)
+    override suspend fun setDevice(host: String, port: Int, pairingCode: String) {
+        prefs.setDevice(host, port, pairingCode)
     }
 
     override suspend fun setTileSource(urlTemplate: String, attribution: String) {

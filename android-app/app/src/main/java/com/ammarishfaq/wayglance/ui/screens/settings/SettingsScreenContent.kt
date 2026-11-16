@@ -45,6 +45,7 @@ fun SettingsScreenContent(
 
     var host by remember(settings.deviceHost) { mutableStateOf(settings.deviceHost) }
     var port by remember(settings.devicePort) { mutableStateOf(settings.devicePort.toString()) }
+    var pairingCode by remember(settings.devicePairingCode) { mutableStateOf(settings.devicePairingCode) }
     var tileUrl by remember(settings.tileUrlTemplate) { mutableStateOf(settings.tileUrlTemplate) }
     var tileAttribution by remember(settings.tileAttribution) { mutableStateOf(settings.tileAttribution) }
     var geocodeUrl by remember(settings.geocodeBaseUrl) { mutableStateOf(settings.geocodeBaseUrl) }
@@ -88,8 +89,16 @@ fun SettingsScreenContent(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth()
         )
+        OutlinedTextField(
+            value = pairingCode,
+            onValueChange = { input -> pairingCode = input.filter { it.isDigit() }.take(6) },
+            label = { Text("Pairing code (on the OLED)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            modifier = Modifier.fillMaxWidth()
+        )
         Button(onClick = {
-            viewModel.setDevice(host.trim(), port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT)
+            viewModel.setDevice(host.trim(), port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT, pairingCode.trim())
         }) { Text("Save device") }
 
         HorizontalDivider()
@@ -204,7 +213,7 @@ fun SettingsScreenContent(
         HorizontalDivider()
 
         SectionTitle("Attribution & licence")
-        Text("Map data: © OpenStreetMap contributors (ODbL)")
+        Text(Constants.MAP_CREDITS)
         Text("No Google Maps SDK, tiles or MediaProjection is used.", style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(8.dp))
     }

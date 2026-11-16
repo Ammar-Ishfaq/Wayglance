@@ -137,7 +137,7 @@ fun OledPreviewScreenContent(
 
         Spacer(Modifier.width(8.dp))
         Text(
-            "Map data: © OpenStreetMap contributors",
+            Constants.VECTOR_ATTRIBUTION,
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )

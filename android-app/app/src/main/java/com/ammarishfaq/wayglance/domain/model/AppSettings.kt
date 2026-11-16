@@ -6,6 +6,8 @@ data class AppSettings(
     val themeMode: ThemeMode = ThemeMode.SYSTEM,
     val deviceHost: String = Constants.DEFAULT_DEVICE_HOST,
     val devicePort: Int = Constants.DEFAULT_WS_PORT,
+    /** 6-digit code shown on the OLED; the firmware ignores clients that don't send it. */
+    val devicePairingCode: String = "",
     val tileUrlTemplate: String = Constants.DEFAULT_TILE_URL_TEMPLATE,
     val tileAttribution: String = Constants.ATTRIBUTION,
     val geocodeBaseUrl: String = Constants.DEFAULT_GEOCODE_BASE_URL,

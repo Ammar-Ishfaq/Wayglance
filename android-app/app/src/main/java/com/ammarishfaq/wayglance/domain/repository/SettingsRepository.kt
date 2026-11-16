@@ -10,7 +10,7 @@ interface SettingsRepository {
 
     suspend fun current(): AppSettings
     suspend fun setThemeMode(mode: ThemeMode)
-    suspend fun setDevice(host: String, port: Int)
+    suspend fun setDevice(host: String, port: Int, pairingCode: String)
     suspend fun setTileSource(urlTemplate: String, attribution: String)
     suspend fun setGeocodeBaseUrl(url: String)
     suspend fun setRouteBaseUrl(url: String)

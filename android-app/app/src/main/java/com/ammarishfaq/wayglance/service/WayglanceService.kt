@@ -36,8 +36,10 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import javax.inject.Inject
 
 @AndroidEntryPoint
@@ -103,52 +105,61 @@ class WayglanceService : Service() {
     }
 
     private suspend fun runLoop() {
+        var reconnectDelay = Constants.RECONNECT_BASE_DELAY_MS
         while (scope.isActive) {
             val settings = settingsRepository.current()
 
             if (!socket.isConnected()) {
                 controller.setStatus("Connecting to ${settings.deviceHost}:${settings.devicePort}…")
-                socket.connect(settings.deviceHost, settings.devicePort)
-                delay(1500)
+                socket.connect(settings.deviceHost, settings.devicePort, settings.devicePairingCode)
+                // Wait for the device's pairing ack (or a failure) rather than a fixed sleep.
+                withTimeoutOrNull(CONNECT_TIMEOUT_MS) {
+                    socket.state.first { it is ConnectionState.Connected || it is ConnectionState.Error }
+                }
+                if (!socket.isConnected()) {
+                    // Device unreachable: back off so a missing board doesn't drain the battery.
+                    controller.setStatus(
+                        when (val state = socket.state.value) {
+                            is ConnectionState.Error -> "Device unreachable: ${state.message}"
+                            else -> "Waiting for device…"
+                        }
+                    )
+                    updateNotification(controller.statusText.value)
+                    delay(reconnectDelay)
+                    reconnectDelay = (reconnectDelay * 2).coerceAtMost(Constants.RECONNECT_MAX_DELAY_MS)
+                    continue
+                }
+                reconnectDelay = Constants.RECONNECT_BASE_DELAY_MS
             }
 
-            if (socket.isConnected()) {
-                val route = controller.route.value
-                val current = controller.currentLocation.value
-                try {
-                    val frame = frameProducer.produce(
-                        settings,
-                        route,
-                        current,
-                        controller.viewport.value,
-                        controller.navigating.value
-                    )
-                    if (frame != null) {
-                        socket.sendBinary(OledWire.bytesFor(settings.panelType, frame.bytes))
-                    }
-                    var instruction = ""
-                    if (route != null) {
-                        navFrameBuilder.compute(route, current)?.let { info ->
-                            socket.sendText(navFrameBuilder.toJson(info, current))
-                            controller.setStatus(info.instruction)
-                            instruction = info.instruction
-                        }
-                    } else {
-                        controller.setStatus("Set a route to send navigation info")
-                    }
-                    if (frame != null) {
-                        previewStore.publish(frame, instruction)
-                    }
-                } catch (t: Throwable) {
-                    controller.setStatus("Render failed: ${t.message}")
-                }
-            } else {
-                controller.setStatus(
-                    when (val state = socket.state.value) {
-                        is ConnectionState.Error -> "Device unreachable: ${state.message}"
-                        else -> "Waiting for device…"
-                    }
+            val route = controller.route.value
+            val current = controller.currentLocation.value
+            try {
+                val frame = frameProducer.produce(
+                    settings,
+                    route,
+                    current,
+                    controller.viewport.value,
+                    controller.navigating.value
                 )
+                if (frame != null) {
+                    socket.sendBinary(OledWire.bytesFor(settings.panelType, frame.bytes))
+                }
+                var instruction = ""
+                if (route != null) {
+                    navFrameBuilder.compute(route, current)?.let { info ->
+                        socket.sendText(navFrameBuilder.toJson(info, current))
+                        controller.setStatus(info.instruction)
+                        instruction = info.instruction
+                    }
+                } else {
+                    controller.setStatus("Set a route to send navigation info")
+                }
+                if (frame != null) {
+                    previewStore.publish(frame, instruction)
+                }
+            } catch (t: Throwable) {
+                controller.setStatus("Render failed: ${t.message}")
             }
 
             updateNotification(controller.statusText.value.ifBlank { "Sending map preview" })
@@ -203,6 +214,7 @@ class WayglanceService : Service() {
     companion object {
         private const val CHANNEL_ID = "wayglance"
         private const val NOTIFICATION_ID = 1
+        private const val CONNECT_TIMEOUT_MS = 5000L
         const val ACTION_STOP = "com.ammarishfaq.wayglance.STOP"
 
         fun start(context: Context) {

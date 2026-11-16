@@ -35,7 +35,8 @@ class SettingsViewModel @Inject constructor(
 
     fun setThemeMode(mode: ThemeMode) = viewModelScope.launch { settingsRepository.setThemeMode(mode) }
 
-    fun setDevice(host: String, port: Int) = viewModelScope.launch { settingsRepository.setDevice(host, port) }
+    fun setDevice(host: String, port: Int, pairingCode: String) =
+        viewModelScope.launch { settingsRepository.setDevice(host, port, pairingCode) }
 
     fun setTileSource(urlTemplate: String, attribution: String) =
         viewModelScope.launch { settingsRepository.setTileSource(urlTemplate, attribution) }

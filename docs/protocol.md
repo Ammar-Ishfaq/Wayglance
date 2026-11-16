@@ -67,11 +67,28 @@ pixel, values 0..15. Raw 8192-byte payloads without the header are also accepted
 
 The panel setting in the app (Settings → OLED panel) selects between this and the 1-bit frame.
 
-## Control Messages
-- From app to device: `{"type":"hello","device":"android","ver":1}`
-- From device to app: `{"type":"ack","status":"ok"}` 
+## Pairing and Control Messages
+The device creates a random 6-digit pairing code on first boot (kept in flash) and shows it on the
+panel. Until a client's `hello` carries that code, the device ignores its frames and nav messages.
+
+- App to device, first message after connecting: `{"type":"hello","device":"android","ver":2,"key":"123456"}`
+- Device to app, code accepted: `{"type":"ack","status":"ok"}`
+- Device to app, wrong code: `{"type":"ack","status":"unauthorized"}`, then the device closes the socket
 - To clear map and show text: `{"type":"clear_map"}`
 - Keepalive via WebSocket ping/pong
+
+## Discovery and Updates
+- The device announces itself over mDNS as `wayglance.local` with a `_wayglance._tcp` service on
+  port 81. The app's **Find device on WiFi** button browses for it.
+- Firmware can be updated over WiFi (ArduinoOTA, hostname `wayglance`); the OTA password is the
+  pairing code.
+- The first-boot setup network `Wayglance-AP` uses the password `wg` + pairing code, shown on the
+  panel while setup is open.
+
+## Security Notes
+The link is plain `ws://` on the local network (an ESP8266 can't reasonably terminate TLS), so the
+pairing code is what stops other devices on the same WiFi from driving the display. It is a LAN
+convenience lock, not strong authentication: use a trusted WiFi network.
 
 ## Notes
 - **Android renders from OSM** - All rendering/dithering happens in-app. No tile proxying on device.

@@ -43,9 +43,16 @@ See [`../docs/COMMERCIAL_SAFETY.md`](../docs/COMMERCIAL_SAFETY.md).
 2. Run on a device with location permission and internet.
 3. Flash the firmware in `../firmware/` with the env for your panel and note the NodeMCU IP shown
    on the OLED/serial.
-4. App -> Connect screen: enter the IP, tap **Connect** (or **Skip**).
+4. App -> Connect screen: tap **Find device on WiFi** (mDNS) or type the IP, enter the 6-digit
+   pairing code shown on the OLED, tap **Connect** (or **Skip**). The device rejects clients
+   without the right code; the service reconnects with exponential backoff (1 s up to 15 s).
 5. Settings -> OLED panel: pick the panel you flashed for (128x64, 128x32 or grey 128x128).
 6. Map tab: set From / To, then **Send to OLED** or **Start navigation**.
+
+## Release build
+`./gradlew :app:assembleRelease` builds with R8 code and resource shrinking. Signing comes from
+`android-app/keystore.properties` (ignored by git; format documented in `app/build.gradle.kts`).
+Keep the generated `app/build/outputs/mapping/release/mapping.txt` to decode crash reports.
 
 ## Tests
 `./gradlew :app:testDebugUnitTest`

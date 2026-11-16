@@ -33,10 +33,15 @@ Not sure which panel you have? Flash the `panelfill` env: the phase that lights 
 - `docs/` - [protocol](docs/protocol.md), [commercial safety](docs/COMMERCIAL_SAFETY.md), [attribution](docs/ATTRIBUTION.md).
 
 ## Quick Start
-1. **Firmware:** in `firmware/`, run `pio run -e <env> -t upload` with the env for your panel (table above). On first boot it creates the `Wayglance-AP` WiFi network: connect to it and enter your WiFi details.
-2. **Find the IP:** the OLED (or serial monitor at 115200) shows the IP and `WS:81`.
-3. **Android app:** build and install from `android-app/`, grant location permission, enter the IP on the Connect screen, and pick your panel in Settings.
-4. **Go:** plan a route on the Map tab, then **Send to OLED** or **Start navigation**. Phone and NodeMCU must be on the same WiFi, and the phone needs internet for tiles and routing.
+1. **Firmware:** in `firmware/`, run `pio run -e <env> -t upload` with the env for your panel (table above).
+2. **WiFi setup:** on first boot the board opens the `Wayglance-AP` network. Its password (`wg` + the 6-digit pairing code) is shown on the OLED. Join it, open `192.168.4.1` and enter your WiFi details.
+3. **Pairing code:** once on WiFi the OLED shows the board's IP and its pairing code (also printed on the serial monitor at 115200). The code is created once and kept across reboots.
+4. **Android app:** build and install from `android-app/`, grant location permission. On the Connect screen tap **Find device on WiFi** (or type the IP), enter the pairing code, and connect. Pick your panel in Settings.
+5. **Go:** plan a route on the Map tab, then **Send to OLED** or **Start navigation**. Phone and NodeMCU must be on the same WiFi, and the phone needs internet for tiles and routing.
+
+**Firmware updates over WiFi:** `PLATFORMIO_UPLOAD_FLAGS="--auth=<pairing code>" pio run -e nodemcuv2_ota -t upload --upload-port wayglance.local` (see `platformio.ini`).
+
+**Release build:** put your signing details in `android-app/keystore.properties` (format in `app/build.gradle.kts`, ignored by git), then `./gradlew :app:assembleRelease`. Without it the release APK is built unsigned.
 
 ## Commercial Safety
 - **OSM only** - OpenStreetMap data, OSMDroid and OpenMapTiles vector tiles. No Google Maps SDK, tiles, routing or screen capture of Google Maps.
