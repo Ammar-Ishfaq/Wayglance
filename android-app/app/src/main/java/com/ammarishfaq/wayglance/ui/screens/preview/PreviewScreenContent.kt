@@ -287,11 +287,6 @@ fun PreviewScreenContent(
         onDispose { mapView.removeMapListener(listener) }
     }
 
-    // Keep the inset/OLED in sync with the current plan.
-    LaunchedEffect(viewModel.route, viewModel.currentLat, viewModel.currentLon) {
-        oledViewModel.renderPreview()
-    }
-
     Box(Modifier.fillMaxSize()) {
         AndroidView(
             factory = { _ ->

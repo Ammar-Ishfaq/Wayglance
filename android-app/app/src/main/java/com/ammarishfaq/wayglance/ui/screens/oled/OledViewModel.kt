@@ -13,7 +13,11 @@ import com.ammarishfaq.wayglance.domain.session.OledPreviewStore
 import android.graphics.Rect
 import org.osmdroid.views.MapView
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
@@ -37,9 +41,25 @@ class OledViewModel @Inject constructor(
     private val _rendering = MutableStateFlow(false)
     val rendering: StateFlow<Boolean> = _rendering.asStateFlow()
 
+    private var renderJob: Job? = null
+
     init {
-        // Show something immediately rather than an empty panel.
-        renderPreview()
+        // Re-render whenever anything that changes the frame changes, including panning or zooming
+        // the map, so the preview stays right even with no device connected (the service only
+        // renders while it is sending). Bursts of camera moves settle into one render.
+        viewModelScope.launch {
+            combine(
+                settingsRepository.settings,
+                controller.route,
+                controller.currentLocation,
+                controller.viewport,
+                controller.navigating
+            ) { _, _, _, _, _ -> Unit }
+                .collectLatest {
+                    delay(PREVIEW_SETTLE_MS)
+                    renderPreview()
+                }
+        }
     }
 
     /** Map screen hands over its live MapView so the OLED frame is a crop of the same map. */
@@ -49,8 +69,10 @@ class OledViewModel @Inject constructor(
 
     /** Renders locally (without a device) so the preview works even when not connected. */
     fun renderPreview() {
-        if (_rendering.value) return
-        viewModelScope.launch {
+        // The newest request wins: a render for a view that has since moved is dropped.
+        renderJob?.cancel()
+        renderJob = viewModelScope.launch {
+            val self = coroutineContext[Job]
             _rendering.value = true
             try {
                 val frame = frameProducer.produce(
@@ -62,8 +84,12 @@ class OledViewModel @Inject constructor(
                 )
                 if (frame != null) previewStore.publish(frame, controller.statusText.value)
             } finally {
-                _rendering.value = false
+                if (renderJob === self) _rendering.value = false
             }
         }
+    }
+
+    private companion object {
+        const val PREVIEW_SETTLE_MS = 250L
     }
 }
