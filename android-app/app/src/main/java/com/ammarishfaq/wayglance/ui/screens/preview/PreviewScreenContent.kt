@@ -78,6 +78,7 @@ import com.ammarishfaq.wayglance.ui.theme.MonoSmall
 import com.ammarishfaq.wayglance.ui.theme.OledBezelShape
 import com.ammarishfaq.wayglance.ui.theme.WayglanceTheme
 import android.content.Context
+import android.widget.Toast
 import android.content.pm.PackageManager
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -189,6 +190,14 @@ fun PreviewScreenContent(
     val status by viewModel.status.collectAsStateWithLifecycle()
     val navInfo by viewModel.navInfo.collectAsStateWithLifecycle()
     val navigating by viewModel.navigating.collectAsStateWithLifecycle()
+    val rerouting by viewModel.rerouting.collectAsStateWithLifecycle()
+    val arrived by viewModel.arrived.collectAsStateWithLifecycle()
+    LaunchedEffect(arrived) {
+        if (arrived) {
+            Toast.makeText(context, "You have arrived", Toast.LENGTH_LONG).show()
+            viewModel.acknowledgeArrival()
+        }
+    }
     val frame by oledViewModel.frame.collectAsStateWithLifecycle()
     val oledBitmap = remember(frame) { frame?.let { frameToImageBitmap(it) } }
 
@@ -364,12 +373,15 @@ fun PreviewScreenContent(
             mapView.overlays.add(endMarker)
             markers = listOf(startMarker, endMarker)
 
-            mapView.controller.zoomToSpan(
-                route.points.maxOf { it.lat } - route.points.minOf { it.lat },
-                route.points.maxOf { it.lon } - route.points.minOf { it.lon }
-            )
-            val mid = route.points[route.points.size / 2]
-            mapView.controller.animateTo(GeoPoint(mid.lat, mid.lon))
+            // Fit a newly planned route; a reroute mid-navigation keeps the camera on you.
+            if (!viewModel.navigating.value) {
+                mapView.controller.zoomToSpan(
+                    route.points.maxOf { it.lat } - route.points.minOf { it.lat },
+                    route.points.maxOf { it.lon } - route.points.minOf { it.lon }
+                )
+                val mid = route.points[route.points.size / 2]
+                mapView.controller.animateTo(GeoPoint(mid.lat, mid.lon))
+            }
             mapView.invalidate()
         }
     }
@@ -487,6 +499,7 @@ fun PreviewScreenContent(
         if (navigating) {
             NavigationBanner(
                 info = navInfo,
+                rerouting = rerouting,
                 connection = connection,
                 speedKmh = viewModel.speedKmh,
                 onStop = {
@@ -1266,6 +1279,7 @@ private const val OLED_TILE_WIDTH_DP = 168
 @Composable
 private fun NavigationBanner(
     info: NavInfo?,
+    rerouting: Boolean,
     connection: ConnectionState,
     speedKmh: Double,
     onStop: () -> Unit,
@@ -1307,9 +1321,12 @@ private fun NavigationBanner(
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(info?.distText ?: "—", style = MaterialTheme.typography.headlineMedium)
                     Text(
-                        info?.instruction ?: "Following your route",
+                        if (rerouting) "Rerouting" else info?.distText ?: "—",
+                        style = MaterialTheme.typography.headlineMedium
+                    )
+                    Text(
+                        if (rerouting) "Off route, finding a new way…" else info?.instruction ?: "Following your route",
                         style = MaterialTheme.typography.titleMedium,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis

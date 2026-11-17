@@ -54,12 +54,34 @@ class NavigationController @Inject constructor() {
     private val _navigating = MutableStateFlow(false)
     val navigating: StateFlow<Boolean> = _navigating.asStateFlow()
 
+    /** True while a new route is being fetched after leaving the old one. */
+    private val _rerouting = MutableStateFlow(false)
+    val rerouting: StateFlow<Boolean> = _rerouting.asStateFlow()
+
+    /** Set when navigation ended by reaching the destination; cleared when navigation starts. */
+    private val _arrived = MutableStateFlow(false)
+    val arrived: StateFlow<Boolean> = _arrived.asStateFlow()
+
     fun setNavInfo(info: NavInfo?) {
         _navInfo.value = info
     }
 
     fun setNavigating(navigating: Boolean) {
+        if (navigating) _arrived.value = false
         _navigating.value = navigating
+    }
+
+    fun setRerouting(rerouting: Boolean) {
+        _rerouting.value = rerouting
+    }
+
+    fun markArrived() {
+        _navigating.value = false
+        _arrived.value = true
+    }
+
+    fun clearArrived() {
+        _arrived.value = false
     }
 
     fun setRoute(route: Route?, start: Place?, end: Place?) {

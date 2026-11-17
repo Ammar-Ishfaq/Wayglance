@@ -21,6 +21,9 @@ import com.ammarishfaq.wayglance.data.render.OledWire
 import com.ammarishfaq.wayglance.data.render.OffscreenMapRenderer
 import com.ammarishfaq.wayglance.domain.nav.NavFrameBuilder
 import com.ammarishfaq.wayglance.domain.nav.NavPosition
+import com.ammarishfaq.wayglance.domain.nav.RouteGuard
+import com.ammarishfaq.wayglance.domain.usecase.GetRouteUseCase
+import android.os.SystemClock
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import com.ammarishfaq.wayglance.domain.session.NavigationController
 import com.ammarishfaq.wayglance.domain.session.OledPreviewStore
@@ -52,9 +55,13 @@ class WayglanceService : Service() {
     @Inject lateinit var navFrameBuilder: NavFrameBuilder
     @Inject lateinit var settingsRepository: SettingsRepository
     @Inject lateinit var previewStore: OledPreviewStore
+    @Inject lateinit var getRoute: GetRouteUseCase
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var loopJob: Job? = null
+    private var guardJob: Job? = null
+    private val routeGuard = RouteGuard()
+    private var lastRerouteAt = Long.MIN_VALUE / 2
     private lateinit var fusedLocationClient: com.google.android.gms.location.FusedLocationProviderClient
 
     private var lastBearing = 0f
@@ -94,11 +101,15 @@ class WayglanceService : Service() {
         if (loopJob == null) {
             loopJob = scope.launch { runLoop() }
         }
+        if (guardJob == null) {
+            guardJob = scope.launch { watchRoute() }
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
         loopJob = null
+        guardJob = null
         scope.cancel()
         runCatching { fusedLocationClient.removeLocationUpdates(locationCallback) }
         socket.disconnect()
@@ -171,6 +182,63 @@ class WayglanceService : Service() {
         }
     }
 
+    /**
+     * While navigating, checks every fix against the route: fetches a new route from here after
+     * leaving the old one, and ends navigation on reaching the destination. Runs here rather than
+     * in the UI so it keeps working with the screen off.
+     */
+    private suspend fun watchRoute() {
+        controller.currentLocation.collect { position ->
+            if (position == null || !controller.navigating.value) {
+                routeGuard.reset()
+                return@collect
+            }
+            val route = controller.route.value ?: return@collect
+            if (controller.rerouting.value) return@collect
+            val now = SystemClock.elapsedRealtime()
+            when (routeGuard.check(route.points, position, now)) {
+                RouteGuard.Verdict.ARRIVED -> arrive()
+                RouteGuard.Verdict.OFF_ROUTE ->
+                    if (now - lastRerouteAt >= REROUTE_COOLDOWN_MS) reroute(position, now)
+                RouteGuard.Verdict.ON_ROUTE -> Unit
+            }
+        }
+    }
+
+    private suspend fun reroute(position: NavPosition, now: Long) {
+        lastRerouteAt = now
+        val destination = controller.end.value?.let { it.lat to it.lon }
+            ?: controller.route.value?.points?.lastOrNull()?.let { it.lat to it.lon }
+            ?: return
+        controller.setRerouting(true)
+        controller.setStatus("Off route, rerouting…")
+        val fresh = runCatching {
+            getRoute(position.lat, position.lon, destination.first, destination.second)
+        }.getOrNull()
+        // Navigation may have been stopped while the request was out.
+        if (fresh != null && fresh.points.isNotEmpty() && controller.navigating.value) {
+            controller.setRoute(fresh, controller.start.value, controller.end.value)
+            controller.setNavInfo(navFrameBuilder.compute(fresh, position))
+            routeGuard.reset()
+        } else if (fresh == null) {
+            // Keep the old route; the next off-route check after the cooldown tries again.
+            controller.setStatus("Couldn't reroute, retrying…")
+        }
+        controller.setRerouting(false)
+    }
+
+    /** Ends navigation at the destination; the board keeps the arrival screen briefly first. */
+    private fun arrive() {
+        routeGuard.reset()
+        controller.markArrived()
+        controller.setStatus("You have arrived")
+        updateNotification("You have arrived")
+        scope.launch {
+            delay(ARRIVAL_HOLD_MS)
+            if (!controller.navigating.value) stopSelf()
+        }
+    }
+
     @SuppressLint("MissingPermission")
     private fun startLocationUpdates() {
         val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
@@ -219,6 +287,10 @@ class WayglanceService : Service() {
         private const val CHANNEL_ID = "wayglance"
         private const val NOTIFICATION_ID = 1
         private const val CONNECT_TIMEOUT_MS = 5000L
+        /** Minimum gap between reroute requests, so a bad fix or a failing server isn't hammered. */
+        private const val REROUTE_COOLDOWN_MS = 15_000L
+        /** How long the board keeps showing the arrival before the service shuts down. */
+        private const val ARRIVAL_HOLD_MS = 6_000L
         const val ACTION_STOP = "com.ammarishfaq.wayglance.STOP"
 
         fun start(context: Context) {
