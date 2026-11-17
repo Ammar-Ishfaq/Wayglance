@@ -45,6 +45,8 @@ class MapViewModel @Inject constructor(
         private set
     var currentLon by mutableStateOf<Double?>(null)
         private set
+    var speedKmh by mutableStateOf(0.0)
+        private set
 
     val active: StateFlow<Boolean> = controller.active
     val status: StateFlow<String> = controller.statusText
@@ -54,6 +56,7 @@ class MapViewModel @Inject constructor(
     fun onLocation(lat: Double, lon: Double, speedKmh: Double, heading: Float) {
         currentLat = lat
         currentLon = lon
+        this.speedKmh = speedKmh
         val position = NavPosition(lat, lon, speedKmh, heading)
         controller.updateLocation(position)
         route?.let { controller.setNavInfo(navFrameBuilder.compute(it, position)) }
@@ -94,6 +97,14 @@ class MapViewModel @Inject constructor(
     fun chooseEnd(place: Place) {
         end = place
         recompute()
+    }
+
+    fun clearEnd() {
+        end = null
+        route = null
+        error = null
+        controller.setRoute(null, start, null)
+        controller.setNavInfo(null)
     }
 
     fun useMyLocationAsStart() {

@@ -1,6 +1,53 @@
 package com.ammarishfaq.wayglance.ui.screens.preview
 
 import android.Manifest
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AltRoute
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Remove
+import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.Route
+import androidx.compose.material.icons.filled.ScreenshotMonitor
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.StopScreenShare
+import androidx.compose.material.icons.filled.Timer
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.ammarishfaq.wayglance.data.remote.ws.ConnectionState
+import com.ammarishfaq.wayglance.ui.components.ConnectionPill
+import com.ammarishfaq.wayglance.ui.theme.MonoSmall
+import com.ammarishfaq.wayglance.ui.theme.OledBezelShape
+import com.ammarishfaq.wayglance.ui.theme.WayglanceTheme
 import android.content.Context
 import android.content.pm.PackageManager
 import android.os.Looper
@@ -26,15 +73,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MyLocation
 import androidx.compose.material.icons.filled.Straight
 import androidx.compose.material.icons.filled.TurnLeft
 import androidx.compose.material.icons.filled.TurnRight
 import androidx.compose.material.icons.filled.UTurnLeft
-import androidx.compose.material.icons.filled.ZoomIn
-import androidx.compose.material.icons.filled.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -44,7 +88,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -53,6 +96,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -104,6 +148,7 @@ private enum class FieldTarget { START, END }
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PreviewScreenContent(
+    connection: ConnectionState,
     viewModel: MapViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     oledViewModel: OledViewModel = hiltViewModel()
@@ -135,6 +180,16 @@ fun PreviewScreenContent(
         )
         mapView.invalidate()
     }
+
+    // Raster tiles are always light; in the dark theme dim them to match the rest of the UI.
+    val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+    val tilesFilter = remember(darkTheme) { if (darkTheme) darkTilesFilter() else null }
+    val currentTilesFilter by rememberUpdatedState(tilesFilter)
+    LaunchedEffect(tilesFilter) {
+        mapView.overlayManager.tilesOverlay.setColorFilter(tilesFilter)
+        mapView.invalidate()
+    }
+    val routeColor = MaterialTheme.colorScheme.primary.toArgb()
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -210,17 +265,20 @@ fun PreviewScreenContent(
         }
     }
 
-    LaunchedEffect(viewModel.route) {
+    LaunchedEffect(viewModel.route, routeColor) {
         val route = viewModel.route
         routeLine?.let { mapView.overlays.remove(it) }
         markers.forEach { mapView.overlays.remove(it) }
         routeLine = null
         markers = emptyList()
+        if (route == null || route.points.isEmpty()) mapView.invalidate()
         if (route != null && route.points.isNotEmpty()) {
             val line = Polyline().apply {
                 setPoints(route.points.map { GeoPoint(it.lat, it.lon) })
-                outlinePaint.color = android.graphics.Color.BLUE
+                outlinePaint.color = routeColor
                 outlinePaint.strokeWidth = 12f
+                outlinePaint.strokeCap = android.graphics.Paint.Cap.ROUND
+                outlinePaint.strokeJoin = android.graphics.Paint.Join.ROUND
             }
             mapView.overlays.add(line)
             routeLine = line
@@ -256,7 +314,7 @@ fun PreviewScreenContent(
     // capture viewport whenever the camera moves or the frame is laid out.
     // The OLED frame is a crop of this exact map: hand the MapView and the box position to the renderer.
     DisposableEffect(mapView) {
-        oledViewModel.attachLiveMap(mapView) { frameBox.value }
+        oledViewModel.attachLiveMap(mapView, boxProvider = { frameBox.value }, tilesFilter = { currentTilesFilter })
         onDispose { oledViewModel.detachLiveMap(mapView) }
     }
 
@@ -309,6 +367,7 @@ fun PreviewScreenContent(
         // OLED displays.
         val frameWidthDp = oledFrameWidthDp(settings.panelType)
         val frameHeightDp = oledFrameHeightDp(settings.panelType)
+        val accent = WayglanceTheme.colors.accent
         Box(
             modifier = Modifier
                 .align(Alignment.Center)
@@ -323,18 +382,32 @@ fun PreviewScreenContent(
                         (origin.y + coords.size.height).toInt()
                     )
                 }
-                .border(2.dp, Color(0xFF00C8FF), RoundedCornerShape(4.dp))
+                .drawBehind { drawCaptureBox(accent) }
+        )
+        Text(
+            "OLED ${settings.panelType.width}×${settings.panelType.height}",
+            style = MonoSmall.copy(fontSize = 10.sp, lineHeight = 12.sp),
+            color = accent,
+            modifier = Modifier
+                .align(Alignment.Center)
+                .offset(y = -(frameHeightDp / 2 + 14).dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(WayglanceTheme.colors.onAccent)
+                .padding(horizontal = 6.dp, vertical = 1.dp)
         )
 
         if (navigating) {
             NavigationBanner(
                 info = navInfo,
+                connection = connection,
+                speedKmh = viewModel.speedKmh,
                 onStop = {
                     viewModel.setNavigating(false)
                     WayglanceService.stop(context)
                 },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .statusBarsPadding()
                     .fillMaxWidth()
                     .padding(16.dp)
             )
@@ -342,9 +415,11 @@ fun PreviewScreenContent(
             RoutePlannerCard(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
+                    .statusBarsPadding()
                     .fillMaxWidth()
                     .padding(16.dp),
                 viewModel = viewModel,
+                connection = connection,
                 active = active,
                 status = status,
                 navigating = navigating,
@@ -368,82 +443,57 @@ fun PreviewScreenContent(
             )
         }
 
+        // Stacked just above the OLED tile so they never collide with the route card.
         Column(
             modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .padding(end = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .align(Alignment.BottomEnd)
+                .padding(end = 16.dp, bottom = 160.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            SmallFloatingActionButton(onClick = { mapView.controller.zoomIn() }) {
-                Icon(Icons.Filled.ZoomIn, contentDescription = "Zoom in")
-            }
-            SmallFloatingActionButton(onClick = { mapView.controller.zoomOut() }) {
-                Icon(Icons.Filled.ZoomOut, contentDescription = "Zoom out")
-            }
-            SmallFloatingActionButton(onClick = {
+            MapControl(Icons.Filled.Add, "Zoom in") { mapView.controller.zoomIn() }
+            MapControl(Icons.Filled.Remove, "Zoom out") { mapView.controller.zoomOut() }
+            MapControl(Icons.Filled.RestartAlt, "Default zoom", tint = MaterialTheme.colorScheme.primary) {
                 mapView.controller.setZoom(Constants.MAP_DEFAULT_ZOOM)
                 val resetPoint = mePoint(viewModel)
                     ?: viewModel.route?.points?.takeIf { it.isNotEmpty() }?.let { it[it.size / 2] }
                         ?.let { GeoPoint(it.lat, it.lon) }
                     ?: GeoPoint(31.5204, 74.3587)
                 mapView.controller.animateTo(resetPoint)
-            }) {
-                Icon(Icons.Filled.CenterFocusStrong, contentDescription = "Default zoom")
             }
-            SmallFloatingActionButton(
-                onClick = { mePoint(viewModel)?.let { mapView.controller.animateTo(it) } }
-            ) {
-                Icon(Icons.Filled.MyLocation, contentDescription = "Locate me")
+            MapControl(Icons.Filled.MyLocation, "Locate me", tint = MaterialTheme.colorScheme.primary) {
+                mePoint(viewModel)?.let { mapView.controller.animateTo(it) }
             }
         }
 
-        Column(
+        // Bottom HUD: attribution chip on the left, live OLED tile on the right. The chip wraps
+        // rather than running under the tile.
+        Row(
             modifier = Modifier
-                .align(Alignment.BottomEnd)
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
                 .padding(16.dp),
-            horizontalAlignment = Alignment.End
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.Bottom
         ) {
-            Text("OLED view", style = MaterialTheme.typography.labelSmall)
-            Box(
+            Text(
+                "© OpenStreetMap contributors",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
-                    .width(168.dp)
-                    .aspectRatio(settings.panelType.aspect)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(PanelOff)
-                    .border(2.dp, MaterialTheme.colorScheme.outline, RoundedCornerShape(8.dp))
-            ) {
-                val preview = oledBitmap
-                if (preview != null) {
-                    Image(
-                        bitmap = preview,
-                        contentDescription = "OLED frame preview",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.FillBounds,
-                        filterQuality = FilterQuality.None
-                    )
-                } else {
-                    Text(
-                        "…",
-                        modifier = Modifier.align(Alignment.Center),
-                        color = Color.Gray
-                    )
-                }
-            }
+                    .weight(1f, fill = false)
+                    .padding(end = 12.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            )
+            OledPreviewTile(
+                bitmap = oledBitmap,
+                panel = settings.panelType,
+                streaming = active
+            )
         }
-
-        // Kept clear of the OLED inset and on a light backing so it stays readable over any map.
-        Text(
-            "© OpenStreetMap contributors",
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 8.dp, bottom = 8.dp, end = 200.dp)
-                .clip(RoundedCornerShape(4.dp))
-                .background(Color.White.copy(alpha = 0.75f))
-                .padding(horizontal = 4.dp, vertical = 2.dp),
-            color = Color.Black,
-            style = MaterialTheme.typography.labelSmall
-        )
     }
 
     if (showSheet) {
@@ -530,6 +580,7 @@ private fun mePoint(viewModel: MapViewModel): GeoPoint? {
 private fun RoutePlannerCard(
     modifier: Modifier = Modifier,
     viewModel: MapViewModel,
+    connection: ConnectionState,
     active: Boolean,
     status: String,
     navigating: Boolean,
@@ -538,48 +589,125 @@ private fun RoutePlannerCard(
     onStartNavigation: () -> Unit,
     onToggleStreaming: () -> Unit
 ) {
-    Card(modifier = modifier, shape = RoundedCornerShape(20.dp)) {
+    FloatingCard(modifier) {
         Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            PlaceRow(
-                icon = Icons.Filled.MyLocation,
-                text = viewModel.start?.displayName ?: "Your location",
-                placeholder = false,
-                onClick = onPickStart
-            )
-            PlaceRow(
-                icon = Icons.Filled.Flag,
-                text = viewModel.end?.displayName ?: "Where to?",
-                placeholder = viewModel.end == null,
-                onClick = onPickEnd
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primary)
+                ) {
+                    Icon(
+                        Icons.Filled.Navigation,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Text("Wayglance", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                ConnectionPill(connection)
+            }
+
+            // Origin and destination, joined by a dotted line like a route.
+            Box {
+                val connector = MaterialTheme.colorScheme.outlineVariant
+                Canvas(
+                    Modifier
+                        .matchParentSize()
+                        .padding(start = 25.dp, top = 30.dp, bottom = 30.dp)
+                ) {
+                    drawLine(
+                        color = connector,
+                        start = Offset(0f, 0f),
+                        end = Offset(0f, size.height),
+                        strokeWidth = 2.dp.toPx(),
+                        cap = StrokeCap.Round,
+                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(1f, 5.dp.toPx()))
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlaceRow(
+                        icon = Icons.Filled.MyLocation,
+                        label = "Origin",
+                        text = viewModel.start?.displayName ?: "Your location",
+                        placeholder = false,
+                        emphasised = false,
+                        onClick = onPickStart
+                    )
+                    PlaceRow(
+                        icon = Icons.Filled.Flag,
+                        label = "Destination",
+                        text = viewModel.end?.displayName ?: "Where to?",
+                        placeholder = viewModel.end == null,
+                        emphasised = true,
+                        onClick = onPickEnd,
+                        onClear = if (viewModel.end != null) viewModel::clearEnd else null
+                    )
+                }
+            }
+
             if (viewModel.routing) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             viewModel.route?.let { route ->
-                Text(
-                    "${"%.1f".format(route.distance / 1000)} km • ${(route.duration / 60).toInt()} min",
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        Icons.Filled.Route,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        "${"%.1f".format(route.distance / 1000)} km · ${(route.duration / 60).toInt()} min",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
             }
             viewModel.error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
+
             // With no destination yet, the main action is choosing one.
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val buttonModifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                val buttonPadding = PaddingValues(horizontal = 12.dp)
                 if (viewModel.route != null) {
                     Button(
                         onClick = onStartNavigation,
                         enabled = !navigating,
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Navigate") }
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = buttonPadding,
+                        modifier = buttonModifier
+                    ) { ButtonContent(Icons.Filled.Navigation, "Navigate") }
                 } else {
-                    Button(onClick = onPickEnd, modifier = Modifier.weight(1f)) { Text("Set route") }
+                    Button(
+                        onClick = onPickEnd,
+                        shape = MaterialTheme.shapes.small,
+                        contentPadding = buttonPadding,
+                        modifier = buttonModifier
+                    ) { ButtonContent(Icons.Filled.AltRoute, "Set route") }
                 }
-                OutlinedButton(onClick = onToggleStreaming, modifier = Modifier.weight(1f)) {
-                    Text(if (active) "Stop OLED" else "Show on OLED")
+                OutlinedButton(
+                    onClick = onToggleStreaming,
+                    shape = MaterialTheme.shapes.small,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary),
+                    contentPadding = buttonPadding,
+                    modifier = buttonModifier
+                ) {
+                    ButtonContent(
+                        if (active) Icons.Filled.StopScreenShare else Icons.Filled.ScreenshotMonitor,
+                        if (active) "Stop OLED" else "Show on OLED",
+                        iconTint = if (active) LocalContentColor.current else WayglanceTheme.colors.accent
+                    )
                 }
             }
             if (status.isNotBlank()) {
@@ -593,71 +721,308 @@ private fun RoutePlannerCard(
     }
 }
 
+/** Translucent card floating over the map, with the design's soft shadow. */
 @Composable
-private fun PlaceRow(icon: ImageVector, text: String, placeholder: Boolean, onClick: () -> Unit) {
+private fun FloatingCard(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Surface(
+        modifier = modifier,
+        shape = MaterialTheme.shapes.extraLarge,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
+        shadowElevation = 8.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+        content = content
+    )
+}
+
+@Composable
+private fun ButtonContent(icon: ImageVector, text: String, iconTint: Color = LocalContentColor.current) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp), tint = iconTint)
+    Spacer(Modifier.width(8.dp))
+    Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+@Composable
+private fun PlaceRow(
+    icon: ImageVector,
+    label: String,
+    text: String,
+    placeholder: Boolean,
+    emphasised: Boolean,
+    onClick: () -> Unit,
+    onClear: (() -> Unit)? = null
+) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f), MaterialTheme.shapes.small)
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            modifier = Modifier.size(20.dp),
-            tint = MaterialTheme.colorScheme.primary
-        )
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(
+                    if (emphasised) MaterialTheme.colorScheme.primary
+                    else MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                )
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = if (emphasised) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.primary
+            )
+        }
         Spacer(Modifier.width(12.dp))
-        Text(
-            text,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            color = if (placeholder) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
-        )
+        Column(Modifier.weight(1f)) {
+            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.outline)
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = if (placeholder) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+            )
+        }
+        if (onClear != null) {
+            IconButton(onClick = onClear) {
+                Icon(Icons.Filled.Close, contentDescription = "Clear destination", tint = MaterialTheme.colorScheme.outline)
+            }
+        }
     }
 }
+
+/** Round 48dp map button on a translucent surface. */
+@Composable
+private fun MapControl(
+    icon: ImageVector,
+    description: String,
+    tint: Color = MaterialTheme.colorScheme.onSurface,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+        shadowElevation = 4.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+        modifier = Modifier.size(48.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(icon, contentDescription = description, tint = tint)
+        }
+    }
+}
+
+/**
+ * The live OLED frame in a bezel like the physical module. The image is the exact frame sent to
+ * the board, scaled with no smoothing; labels sit in the header, never on the frame.
+ */
+@Composable
+private fun OledPreviewTile(bitmap: ImageBitmap?, panel: PanelType, streaming: Boolean) {
+    val brand = WayglanceTheme.colors
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier
+            .width(168.dp)
+            .shadow(12.dp, OledBezelShape)
+            .clip(OledBezelShape)
+            .background(brand.oledScreen)
+            .border(2.dp, brand.oledBezel, OledBezelShape)
+            .padding(8.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val pulse = rememberInfiniteTransition(label = "oledPulse")
+            val alpha by pulse.animateFloat(
+                initialValue = 0.35f,
+                targetValue = 1f,
+                animationSpec = infiniteRepeatable(tween(STREAM_PULSE_MS / 2), RepeatMode.Reverse),
+                label = "oledPulseAlpha"
+            )
+            Box(
+                Modifier
+                    .size(6.dp)
+                    .clip(CircleShape)
+                    .background(brand.accent.copy(alpha = if (streaming) alpha else 0.35f))
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                "OLED view",
+                style = MonoSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.SemiBold),
+                color = brand.oledPixel,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                "${panel.width}×${panel.height}",
+                style = MonoSmall.copy(fontSize = 9.sp),
+                color = brand.oledPixel.copy(alpha = 0.55f)
+            )
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(panel.aspect)
+                .clip(RoundedCornerShape(6.dp))
+                .background(PanelOff)
+        ) {
+            if (bitmap != null) {
+                Image(
+                    bitmap = bitmap,
+                    contentDescription = "OLED frame preview",
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.FillBounds,
+                    filterQuality = FilterQuality.None
+                )
+            } else {
+                Text(
+                    "…",
+                    modifier = Modifier.align(Alignment.Center),
+                    color = brand.oledPixel.copy(alpha = 0.5f)
+                )
+            }
+        }
+    }
+}
+
+/** Capture box decoration: faint fill, thin outline, corner brackets and a centre mark. */
+private fun DrawScope.drawCaptureBox(accent: Color) {
+    val corner = CornerRadius(4.dp.toPx())
+    drawRoundRect(accent.copy(alpha = 0.08f), cornerRadius = corner)
+    drawRoundRect(accent.copy(alpha = 0.7f), cornerRadius = corner, style = Stroke(1.5.dp.toPx()))
+
+    val bracket = 10.dp.toPx()
+    val stroke = 3.dp.toPx()
+    val w = size.width
+    val h = size.height
+    listOf(
+        Offset(0f, 0f) to Offset(1f, 1f),
+        Offset(w, 0f) to Offset(-1f, 1f),
+        Offset(0f, h) to Offset(1f, -1f),
+        Offset(w, h) to Offset(-1f, -1f)
+    ).forEach { (corner, dir) ->
+        drawLine(accent, corner, corner + Offset(dir.x * bracket, 0f), stroke, StrokeCap.Square)
+        drawLine(accent, corner, corner + Offset(0f, dir.y * bracket), stroke, StrokeCap.Square)
+    }
+
+    val mark = 5.dp.toPx()
+    val c = center
+    drawLine(accent, c - Offset(mark, 0f), c + Offset(mark, 0f), 1.5.dp.toPx())
+    drawLine(accent, c - Offset(0f, mark), c + Offset(0f, mark), 1.5.dp.toPx())
+}
+
+/**
+ * Dark map tiles: invert brightness, rotate hue back so water stays blue and parks green, then dim
+ * slightly so the map sits under the UI rather than glaring.
+ */
+private fun darkTilesFilter(): ColorMatrixColorFilter {
+    val matrix = ColorMatrix(
+        floatArrayOf(
+            -1f, 0f, 0f, 0f, 255f,
+            0f, -1f, 0f, 0f, 255f,
+            0f, 0f, -1f, 0f, 255f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+    matrix.postConcat(
+        ColorMatrix(
+            floatArrayOf(
+                -0.574f, 1.430f, 0.144f, 0f, 0f,
+                0.426f, 0.430f, 0.144f, 0f, 0f,
+                0.426f, 1.430f, -0.856f, 0f, 0f,
+                0f, 0f, 0f, 1f, 0f
+            )
+        )
+    )
+    matrix.postConcat(ColorMatrix().apply { setScale(0.85f, 0.85f, 0.85f, 1f) })
+    return ColorMatrixColorFilter(matrix)
+}
+
+private const val STREAM_PULSE_MS = 1600
 
 @Composable
 private fun NavigationBanner(
     info: NavInfo?,
+    connection: ConnectionState,
+    speedKmh: Double,
     onStop: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(modifier = modifier, shape = RoundedCornerShape(20.dp)) {
+    FloatingCard(modifier) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                ConnectionPill(connection)
+                Spacer(Modifier.weight(1f))
+                Icon(
+                    Icons.Filled.Speed,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.outline
+                )
+                Spacer(Modifier.width(4.dp))
+                Text("${speedKmh.toInt()} km/h", style = MonoSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = turnIcon(info?.turn),
-                    contentDescription = null,
-                    modifier = Modifier.size(44.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        info?.distText ?: "—",
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                    Text(
-                        info?.instruction ?: "Following your route",
-                        style = MaterialTheme.typography.bodyMedium
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.primary)
+                ) {
+                    Icon(
+                        imageVector = turnIcon(info?.turn),
+                        contentDescription = null,
+                        modifier = Modifier.size(36.dp),
+                        tint = MaterialTheme.colorScheme.onPrimary
                     )
                 }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(info?.distText ?: "—", style = MaterialTheme.typography.headlineMedium)
+                    Text(
+                        info?.instruction ?: "Following your route",
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Button(
+                    onClick = onStop,
+                    shape = MaterialTheme.shapes.small,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) { ButtonContent(Icons.Filled.Close, "Stop") }
             }
-            Text(
-                "${formatDistance(info?.remainingM ?: 0.0)} remaining • ${info?.etaMin ?: 0} min",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Button(onClick = onStop) { Text("Stop navigation") }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Filled.Timer,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.outline
+                )
+                Spacer(Modifier.width(6.dp))
+                Text(
+                    "${formatDistance(info?.remainingM ?: 0.0)} remaining · ${info?.etaMin ?: 0} min",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
         }
     }
 }

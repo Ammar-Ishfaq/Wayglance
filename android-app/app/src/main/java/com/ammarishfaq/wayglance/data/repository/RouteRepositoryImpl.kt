@@ -6,6 +6,7 @@ import com.ammarishfaq.wayglance.domain.model.Route
 import com.ammarishfaq.wayglance.domain.model.RoutePoint
 import com.ammarishfaq.wayglance.domain.model.RouteStep
 import com.ammarishfaq.wayglance.domain.repository.RouteRepository
+import android.util.Log
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -24,6 +25,7 @@ class RouteRepositoryImpl(private val api: OsmApi) : RouteRepository {
                 )
             }
         } catch (e: Exception) {
+            Log.w(TAG, "place search failed", e)
             emptyList()
         }
     }
@@ -32,7 +34,11 @@ class RouteRepositoryImpl(private val api: OsmApi) : RouteRepository {
         try {
             val json = api.route(fromLat, fromLon, toLat, toLon)
             val root = JsonParser.parseString(json).asJsonObject
-            if (root.get("code").asString != "Ok") return@withContext null
+            val code = root.get("code")?.asString
+            if (code != "Ok") {
+                Log.w(TAG, "routing server answered code=$code message=${root.get("message")?.asString}")
+                return@withContext null
+            }
             val routes = root.getAsJsonArray("routes")
             val route = routes[0].asJsonObject
             val geometry = route.getAsJsonObject("geometry")
@@ -68,7 +74,12 @@ class RouteRepositoryImpl(private val api: OsmApi) : RouteRepository {
                 steps = steps
             )
         } catch (e: Exception) {
+            Log.w(TAG, "route request failed", e)
             null
         }
+    }
+
+    private companion object {
+        const val TAG = "Routing"
     }
 }

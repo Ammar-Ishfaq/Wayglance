@@ -10,6 +10,7 @@ import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import com.ammarishfaq.wayglance.domain.session.NavigationController
 import com.ammarishfaq.wayglance.domain.session.OledFrame
 import com.ammarishfaq.wayglance.domain.session.OledPreviewStore
+import android.graphics.ColorFilter
 import android.graphics.Rect
 import org.osmdroid.views.MapView
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -63,7 +64,8 @@ class OledViewModel @Inject constructor(
     }
 
     /** Map screen hands over its live MapView so the OLED frame is a crop of the same map. */
-    fun attachLiveMap(view: MapView, boxProvider: () -> Rect?) = renderer.attachLive(view, boxProvider)
+    fun attachLiveMap(view: MapView, boxProvider: () -> Rect?, tilesFilter: () -> ColorFilter?) =
+        renderer.attachLive(view, boxProvider, tilesFilter)
 
     fun detachLiveMap(view: MapView) = renderer.detachLive(view)
 

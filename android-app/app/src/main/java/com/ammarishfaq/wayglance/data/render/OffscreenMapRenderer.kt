@@ -3,6 +3,7 @@ package com.ammarishfaq.wayglance.data.render
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorFilter
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
@@ -87,15 +88,18 @@ class OffscreenMapRenderer @Inject constructor(
         }
     }
 
-    /** The on-screen map the user is viewing, plus a way to find the frame box inside it. */
-    private class LiveSource(val view: MapView, val boxProvider: () -> Rect?)
+    /**
+     * The on-screen map the user is viewing, a way to find the frame box inside it, and the colour
+     * filter the screen applies to its tiles (dark theme), which the frame must not inherit.
+     */
+    private class LiveSource(val view: MapView, val boxProvider: () -> Rect?, val tilesFilter: () -> ColorFilter?)
 
     @Volatile
     private var live: LiveSource? = null
 
     /** Called by the map screen while it is visible, so the OLED mirrors the same map. */
-    fun attachLive(view: MapView, boxProvider: () -> Rect?) {
-        live = LiveSource(view, boxProvider)
+    fun attachLive(view: MapView, boxProvider: () -> Rect?, tilesFilter: () -> ColorFilter? = { null }) {
+        live = LiveSource(view, boxProvider, tilesFilter)
     }
 
     fun detachLive(view: MapView) {
@@ -108,7 +112,15 @@ class OffscreenMapRenderer @Inject constructor(
         val box = source.boxProvider() ?: return null
         if (view.width <= 0 || view.height <= 0) return null
         val full = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-        view.draw(Canvas(full))
+        // Draw the tiles in their natural light colours: a dimmed dark-theme map would turn into a
+        // mostly lit 1-bit frame.
+        val filter = source.tilesFilter()
+        if (filter != null) view.overlayManager.tilesOverlay.setColorFilter(null)
+        try {
+            view.draw(Canvas(full))
+        } finally {
+            if (filter != null) view.overlayManager.tilesOverlay.setColorFilter(filter)
+        }
         // The box is measured in window coordinates; the MapView's bitmap starts at its own origin,
         // so shift the box into view space before cropping. Otherwise the crop drifts off the box.
         val location = IntArray(2)
