@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Map
-import androidx.compose.material.icons.filled.ScreenshotMonitor
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -25,7 +24,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ammarishfaq.wayglance.ui.components.ConnectionPill
 import com.ammarishfaq.wayglance.ui.screens.connection.ConnectionViewModel
-import com.ammarishfaq.wayglance.ui.screens.oled.OledPreviewScreenContent
 import com.ammarishfaq.wayglance.ui.screens.preview.PreviewScreenContent
 import com.ammarishfaq.wayglance.ui.screens.settings.SettingsScreenContent
 
@@ -38,7 +36,6 @@ fun MainTabsScreen(
     val state by connectionViewModel.state.collectAsStateWithLifecycle()
     val tabs = listOf(
         "Map" to Icons.Filled.Map,
-        "OLED" to Icons.Filled.ScreenshotMonitor,
         "Settings" to Icons.Filled.Tune
     )
 
@@ -75,8 +72,7 @@ fun MainTabsScreen(
         ) {
             when (selectedTab) {
                 MAP_TAB -> PreviewScreenContent(connection = state)
-                1 -> OledPreviewScreenContent()
-                2 -> SettingsScreenContent()
+                else -> SettingsScreenContent()
             }
         }
     }

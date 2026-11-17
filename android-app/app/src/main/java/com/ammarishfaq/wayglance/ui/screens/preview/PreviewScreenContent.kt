@@ -48,7 +48,8 @@ import androidx.compose.material.icons.filled.AltRoute
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Remove
-import androidx.compose.material.icons.filled.RestartAlt
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import com.ammarishfaq.wayglance.R
 import androidx.compose.material.icons.filled.Route
 import androidx.compose.material.icons.filled.ScreenshotMonitor
 import androidx.compose.material.icons.filled.Speed
@@ -271,6 +272,22 @@ fun PreviewScreenContent(
     val fused = remember { LocationServices.getFusedLocationProviderClient(context) }
     var centered by remember { mutableStateOf(false) }
     var myLocationMarker by remember { mutableStateOf<Marker?>(null) }
+    var lastBearing by remember { mutableStateOf(0f) }
+    val dotIcon = remember { ContextCompat.getDrawable(context, R.drawable.ic_marker_my_location) }
+    val arrowIcon = remember { ContextCompat.getDrawable(context, R.drawable.ic_marker_nav_arrow) }
+    // A dot while browsing; while navigating, an arrow lying flat on the map pointing the way
+    // you're heading. osmdroid turns markers anticlockwise, hence the minus.
+    val styleMyLocation = { marker: Marker, nav: Boolean ->
+        marker.icon = if (nav) arrowIcon else dotIcon
+        marker.isFlat = nav
+        marker.rotation = if (nav) -lastBearing else 0f
+    }
+    LaunchedEffect(navigating) {
+        myLocationMarker?.let {
+            styleMyLocation(it, navigating)
+            mapView.invalidate()
+        }
+    }
     DisposableEffect(granted) {
         if (!granted) {
             onDispose { }
@@ -281,16 +298,17 @@ fun PreviewScreenContent(
             val callback = object : LocationCallback() {
                 override fun onLocationResult(result: LocationResult) {
                     val location = result.lastLocation ?: return
-                    viewModel.onLocation(location.latitude, location.longitude, location.speed * 3.6, location.bearing)
+                    if (location.hasBearing()) lastBearing = location.bearing
+                    viewModel.onLocation(location.latitude, location.longitude, location.speed * 3.6, lastBearing)
                     val point = GeoPoint(location.latitude, location.longitude)
                     val marker = myLocationMarker ?: Marker(mapView).apply {
-                        icon = ContextCompat.getDrawable(context, android.R.drawable.ic_menu_mylocation)
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                         title = "You"
                     }.also {
                         mapView.overlays.add(it)
                         myLocationMarker = it
                     }
+                    styleMyLocation(marker, viewModel.navigating.value)
                     marker.position = point
                     mapView.invalidate()
                     if (viewModel.navigating.value) {
@@ -329,18 +347,18 @@ fun PreviewScreenContent(
             mapView.overlays.add(line)
             routeLine = line
 
-            val icon = ContextCompat.getDrawable(context, android.R.drawable.ic_menu_mylocation)
             val startMarker = Marker(mapView).apply {
                 position = GeoPoint(route.points.first().lat, route.points.first().lon)
                 title = "Start"
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                this.icon = icon
+                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                icon = ContextCompat.getDrawable(context, R.drawable.ic_marker_start)
             }
             val endMarker = Marker(mapView).apply {
                 position = GeoPoint(route.points.last().lat, route.points.last().lon)
                 title = "Destination"
-                setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                this.icon = icon
+                // The flag's pole foot marks the point (see ic_marker_destination).
+                setAnchor(9f / 40f, 38f / 40f)
+                icon = ContextCompat.getDrawable(context, R.drawable.ic_marker_destination)
             }
             mapView.overlays.add(startMarker)
             mapView.overlays.add(endMarker)
@@ -391,7 +409,31 @@ fun PreviewScreenContent(
         onDispose { mapView.removeMapListener(listener) }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    var controlsShown by rememberSaveable { mutableStateOf(false) }
+
+    // OLED tile position, as an offset from its home in the bottom-left corner (x >= 0, y <= 0),
+    // kept inside the map area and below the status bar.
+    var boxSize by remember { mutableStateOf(IntSize.Zero) }
+    var tileSize by remember { mutableStateOf(IntSize.Zero) }
+    var tileX by rememberSaveable { mutableFloatStateOf(0f) }
+    var tileY by rememberSaveable { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val edgePx = with(density) { 16.dp.toPx() }
+    val topInsetPx = WindowInsets.statusBars.getTop(density)
+    val moveTile = { delta: Offset ->
+        val maxRight = (boxSize.width - tileSize.width - 2 * edgePx).coerceAtLeast(0f)
+        val maxUp = (boxSize.height - tileSize.height - 2 * edgePx - topInsetPx).coerceAtLeast(0f)
+        tileX = (tileX + delta.x).coerceIn(0f, maxRight)
+        tileY = (tileY + delta.y).coerceIn(-maxUp, 0f)
+    }
+    // Re-clamp when the screen changes size (rotation, keyboard).
+    LaunchedEffect(boxSize, tileSize) { moveTile(Offset.Zero) }
+
+    Box(
+        Modifier
+            .fillMaxSize()
+            .onSizeChanged { boxSize = it }
+    ) {
         AndroidView(
             factory = { _ ->
                 mapView.apply {
@@ -535,13 +577,22 @@ fun PreviewScreenContent(
         if (!picking) Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = 16.dp, bottom = 160.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            AnimatedVisibility(
+                visible = controlsShown,
+                enter = expandVertically(expandFrom = Alignment.Bottom) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Bottom) + fadeOut()
+            ) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.padding(bottom = 10.dp)
+            ) {
             MapControl(Icons.Filled.Add, "Zoom in") { mapView.controller.zoomIn() }
             MapControl(Icons.Filled.Remove, "Zoom out") { mapView.controller.zoomOut() }
-            MapControl(Icons.Filled.RestartAlt, "Default zoom", tint = MaterialTheme.colorScheme.primary) {
+            MapControl(Icons.Filled.CenterFocusStrong, "Reset to default zoom", tint = MaterialTheme.colorScheme.primary) {
                 mapView.controller.setZoom(Constants.MAP_DEFAULT_ZOOM)
                 val resetPoint = mePoint(viewModel)
                     ?: viewModel.route?.points?.takeIf { it.isNotEmpty() }?.let { it[it.size / 2] }
@@ -552,36 +603,59 @@ fun PreviewScreenContent(
             MapControl(Icons.Filled.MyLocation, "Locate me", tint = MaterialTheme.colorScheme.primary) {
                 mePoint(viewModel)?.let { mapView.controller.animateTo(it) }
             }
+            }
+            }
+            val toggleTurn by animateFloatAsState(if (controlsShown) 180f else 0f, label = "controlsToggle")
+            Surface(
+                onClick = { controlsShown = !controlsShown },
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+                shadowElevation = 4.dp,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f)),
+                modifier = Modifier.size(48.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.ExpandLess,
+                        contentDescription = if (controlsShown) "Hide map controls" else "Show map controls",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.rotate(toggleTurn)
+                    )
+                }
+            }
         }
 
-        // Bottom HUD: attribution chip on the left, live OLED tile on the right. The chip wraps
-        // rather than running under the tile.
-        Row(
+        // Attribution sits between the OLED tile's home and the controls toggle, wrapping if tight.
+        if (!picking) Text(
+            "© OpenStreetMap contributors",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Text(
-                "© OpenStreetMap contributors",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .weight(1f, fill = false)
-                    .padding(end = 12.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
-            )
-            OledPreviewTile(
-                bitmap = oledBitmap,
-                panel = settings.panelType,
-                streaming = active
-            )
-        }
+                .align(Alignment.BottomEnd)
+                .padding(start = OLED_TILE_WIDTH_DP.dp + 28.dp, bottom = 16.dp, end = 16.dp + 48.dp + 10.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.9f))
+                .border(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f), CircleShape)
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        )
+
+        // The live OLED tile starts bottom-left and can be dragged anywhere on the map.
+        if (!picking) OledPreviewTile(
+            bitmap = oledBitmap,
+            panel = settings.panelType,
+            streaming = active,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(16.dp)
+                .offset { IntOffset(tileX.roundToInt(), tileY.roundToInt()) }
+                .onSizeChanged { tileSize = it }
+                .pointerInput(Unit) {
+                    detectDragGestures { change, drag ->
+                        change.consume()
+                        moveTile(drag)
+                    }
+                }
+        )
     }
 
     if (showSheet) {
@@ -1063,12 +1137,17 @@ private fun MapControl(
  * the board, scaled with no smoothing; labels sit in the header, never on the frame.
  */
 @Composable
-private fun OledPreviewTile(bitmap: ImageBitmap?, panel: PanelType, streaming: Boolean) {
+private fun OledPreviewTile(
+    bitmap: ImageBitmap?,
+    panel: PanelType,
+    streaming: Boolean,
+    modifier: Modifier = Modifier
+) {
     val brand = WayglanceTheme.colors
     Column(
         verticalArrangement = Arrangement.spacedBy(6.dp),
-        modifier = Modifier
-            .width(168.dp)
+        modifier = modifier
+            .width(OLED_TILE_WIDTH_DP.dp)
             .shadow(12.dp, OledBezelShape)
             .clip(OledBezelShape)
             .background(brand.oledScreen)
@@ -1182,6 +1261,7 @@ private fun darkTilesFilter(): ColorMatrixColorFilter {
 }
 
 private const val STREAM_PULSE_MS = 1600
+private const val OLED_TILE_WIDTH_DP = 168
 
 @Composable
 private fun NavigationBanner(
