@@ -13,3 +13,7 @@ class GetRouteUseCase @Inject constructor(private val repo: RouteRepository) {
 class SearchPlacesUseCase @Inject constructor(private val repo: RouteRepository) {
     suspend operator fun invoke(query: String) = repo.searchPlaces(query)
 }
+
+class ReverseGeocodeUseCase @Inject constructor(private val repo: RouteRepository) {
+    suspend operator fun invoke(lat: Double, lon: Double) = repo.reverseGeocode(lat, lon)
+}

@@ -30,6 +30,16 @@ class RouteRepositoryImpl(private val api: OsmApi) : RouteRepository {
         }
     }
 
+    override suspend fun reverseGeocode(lat: Double, lon: Double): String? = withContext(Dispatchers.IO) {
+        try {
+            val root = JsonParser.parseString(api.reverse(lat, lon)).asJsonObject
+            root.get("display_name")?.asString
+        } catch (e: Exception) {
+            Log.w(TAG, "reverse geocode failed", e)
+            null
+        }
+    }
+
     override suspend fun getRoute(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): Route? = withContext(Dispatchers.IO) {
         try {
             val json = api.route(fromLat, fromLon, toLat, toLon)

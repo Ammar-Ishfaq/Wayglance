@@ -3,6 +3,34 @@ package com.ammarishfaq.wayglance.ui.screens.preview
 import android.Manifest
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.draw.rotate
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
+import org.osmdroid.events.MapEventsReceiver
+import org.osmdroid.views.overlay.MapEventsOverlay
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -167,6 +195,9 @@ fun PreviewScreenContent(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var target by remember { mutableStateOf(FieldTarget.END) }
     var query by remember { mutableStateOf("") }
+    // Pick-on-map mode: a pin sits at the map centre and the user moves the map under it.
+    var picking by remember { mutableStateOf(false) }
+    BackHandler(enabled = picking) { picking = false }
 
     val mapView = remember { MapView(context) }
     var routeLine by remember { mutableStateOf<Polyline?>(null) }
@@ -190,6 +221,21 @@ fun PreviewScreenContent(
         mapView.invalidate()
     }
     val routeColor = MaterialTheme.colorScheme.primary.toArgb()
+
+    // Long-press anywhere on the map to make that spot the destination.
+    DisposableEffect(mapView) {
+        val events = MapEventsOverlay(object : MapEventsReceiver {
+            override fun singleTapConfirmedHelper(p: GeoPoint?): Boolean = false
+            override fun longPressHelper(p: GeoPoint?): Boolean {
+                if (p == null || viewModel.navigating.value) return false
+                viewModel.choosePoint(asStart = false, lat = p.latitude, lon = p.longitude)
+                picking = false
+                return true
+            }
+        })
+        mapView.overlays.add(0, events)
+        onDispose { mapView.overlays.remove(events) }
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -411,13 +457,19 @@ fun PreviewScreenContent(
                     .fillMaxWidth()
                     .padding(16.dp)
             )
-        } else {
+        }
+        AnimatedVisibility(
+            visible = !navigating && !picking,
+            enter = slideInVertically { -it } + fadeIn(),
+            exit = slideOutVertically { -it } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
             RoutePlannerCard(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .statusBarsPadding()
-                    .fillMaxWidth()
-                    .padding(16.dp),
+                modifier = Modifier.fillMaxWidth(),
                 viewModel = viewModel,
                 connection = connection,
                 active = active,
@@ -443,8 +495,44 @@ fun PreviewScreenContent(
             )
         }
 
-        // Stacked just above the OLED tile so they never collide with the route card.
-        Column(
+        // The pin drops in at the map centre; its tip marks the exact point that will be chosen.
+        AnimatedVisibility(
+            visible = picking,
+            enter = slideInVertically { -it * 2 } + fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.Center)
+                .offset(y = -(PIN_SIZE_DP * PIN_TIP_FRACTION - PIN_SIZE_DP / 2).dp)
+        ) {
+            Icon(
+                Icons.Filled.Place,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(PIN_SIZE_DP.dp)
+            )
+        }
+        AnimatedVisibility(
+            visible = picking,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(16.dp)
+        ) {
+            PickOnMapCard(
+                target = target,
+                onCancel = { picking = false },
+                onConfirm = {
+                    val point = mapView.mapCenter
+                    viewModel.choosePoint(target == FieldTarget.START, point.latitude, point.longitude)
+                    picking = false
+                }
+            )
+        }
+
+        // Bottom-right corner, folded away behind one toggle by default so the map stays clear.
+        if (!picking) Column(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
                 .padding(end = 16.dp, bottom = 160.dp),
@@ -520,6 +608,20 @@ fun PreviewScreenContent(
                         modifier = Modifier.fillMaxWidth()
                     ) { Text("Use my location") }
                 }
+                OutlinedButton(
+                    onClick = {
+                        showSheet = false
+                        picking = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { ButtonContent(Icons.Filled.Place, "Choose on map") }
+                if (target == FieldTarget.END) {
+                    Text(
+                        "Tip: long-press the map to drop a destination.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
                 OutlinedTextField(
                     value = query,
                     onValueChange = {
@@ -589,9 +691,14 @@ private fun RoutePlannerCard(
     onStartNavigation: () -> Unit,
     onToggleStreaming: () -> Unit
 ) {
+    // Collapsing hides the origin/destination fields so more of the map shows.
+    var expanded by rememberSaveable { mutableStateOf(true) }
+    val chevronTurn by animateFloatAsState(if (expanded) 0f else 180f, label = "plannerChevron")
     FloatingCard(modifier) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier
+                .animateContentSize()
+                .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -612,8 +719,36 @@ private fun RoutePlannerCard(
                 Spacer(Modifier.width(8.dp))
                 Text("Wayglance", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
                 ConnectionPill(connection)
+                IconButton(onClick = { expanded = !expanded }, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        Icons.Filled.ExpandLess,
+                        contentDescription = if (expanded) "Collapse route" else "Expand route",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.rotate(chevronTurn)
+                    )
+                }
             }
 
+            // Both states live in one child so the column's spacing doesn't count the hidden one.
+            Column {
+            AnimatedVisibility(
+                visible = !expanded,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+            ) {
+                CollapsedRoute(
+                    origin = viewModel.start?.displayName ?: "Your location",
+                    destination = viewModel.end?.displayName ?: "Where to?",
+                    summary = viewModel.route?.let { routeSummary(it.distance, it.duration) },
+                    onClick = { expanded = true }
+                )
+            }
+            AnimatedVisibility(
+                visible = expanded,
+                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut()
+            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // Origin and destination, joined by a dotted line like a route.
             Box {
                 val connector = MaterialTheme.colorScheme.outlineVariant
@@ -652,9 +787,6 @@ private fun RoutePlannerCard(
                 }
             }
 
-            if (viewModel.routing) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
             viewModel.route?.let { route ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
@@ -665,10 +797,17 @@ private fun RoutePlannerCard(
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
-                        "${"%.1f".format(route.distance / 1000)} km · ${(route.duration / 60).toInt()} min",
+                        routeSummary(route.distance, route.duration),
                         style = MaterialTheme.typography.titleMedium
                     )
                 }
+            }
+            }
+            }
+            }
+
+            if (viewModel.routing) {
+                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
             viewModel.error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -710,7 +849,7 @@ private fun RoutePlannerCard(
                     )
                 }
             }
-            if (status.isNotBlank()) {
+            if (expanded && status.isNotBlank()) {
                 Text(
                     status,
                     style = MaterialTheme.typography.bodySmall,
@@ -720,6 +859,105 @@ private fun RoutePlannerCard(
         }
     }
 }
+
+private fun routeSummary(distanceM: Double, durationS: Double): String =
+    "${"%.1f".format(distanceM / 1000)} km · ${(durationS / 60).toInt()} min"
+
+/** One-line origin → destination shown while the planner is collapsed; tap to expand. */
+@Composable
+private fun CollapsedRoute(origin: String, destination: String, summary: String?, onClick: () -> Unit) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                Icons.Filled.MyLocation,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                origin,
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Icon(
+                Icons.Filled.ArrowForward,
+                contentDescription = null,
+                modifier = Modifier
+                    .padding(horizontal = 6.dp)
+                    .size(16.dp),
+                tint = MaterialTheme.colorScheme.outline
+            )
+            Icon(
+                Icons.Filled.Flag,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.width(6.dp))
+            Text(
+                destination,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (summary != null) {
+            Text(summary, style = MonoSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+/** Bottom card shown while picking a point on the map. */
+@Composable
+private fun PickOnMapCard(target: FieldTarget, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    FloatingCard(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                if (target == FieldTarget.START) "Choose origin" else "Choose destination",
+                style = MaterialTheme.typography.titleMedium
+            )
+            Text(
+                "Move the map until the pin sits on the place.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                val buttonModifier = Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                OutlinedButton(
+                    onClick = onCancel,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = buttonModifier
+                ) { Text("Cancel") }
+                Button(
+                    onClick = onConfirm,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = buttonModifier
+                ) { ButtonContent(Icons.Filled.Check, "Set here") }
+            }
+        }
+    }
+}
+
+/** Pick-on-map pin size, and where its tip sits as a fraction of the icon height. */
+private const val PIN_SIZE_DP = 44f
+private const val PIN_TIP_FRACTION = 0.92f
 
 /** Translucent card floating over the map, with the design's soft shadow. */
 @Composable
