@@ -13,6 +13,7 @@ import com.ammarishfaq.wayglance.domain.nav.NavPosition
 import com.ammarishfaq.wayglance.domain.session.CaptureViewport
 import com.ammarishfaq.wayglance.domain.session.NavigationController
 import com.ammarishfaq.wayglance.domain.usecase.GetRouteUseCase
+import com.ammarishfaq.wayglance.domain.usecase.ReverseGeocodeUseCase
 import com.ammarishfaq.wayglance.domain.usecase.SearchPlacesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,7 @@ import javax.inject.Inject
 class MapViewModel @Inject constructor(
     private val getRoute: GetRouteUseCase,
     private val searchPlaces: SearchPlacesUseCase,
+    private val reverseGeocode: ReverseGeocodeUseCase,
     private val navFrameBuilder: NavFrameBuilder,
     private val controller: NavigationController
 ) : ViewModel() {
@@ -97,6 +99,22 @@ class MapViewModel @Inject constructor(
     fun chooseEnd(place: Place) {
         end = place
         recompute()
+    }
+
+    /**
+     * Uses a point picked on the map. Routing starts straight away with the coordinates; the
+     * place name follows once the geocoder answers.
+     */
+    fun choosePoint(asStart: Boolean, lat: Double, lon: Double) {
+        val pin = Place("Dropped pin · ${"%.5f".format(lat)}, ${"%.5f".format(lon)}", lat, lon)
+        if (asStart) chooseStart(pin) else chooseEnd(pin)
+        viewModelScope.launch {
+            val name = runCatching { reverseGeocode(lat, lon) }.getOrNull() ?: return@launch
+            val named = pin.copy(displayName = name)
+            // Only rename if the user hasn't picked something else meanwhile.
+            if (asStart && start === pin) start = named
+            if (!asStart && end === pin) end = named
+        }
     }
 
     fun clearEnd() {

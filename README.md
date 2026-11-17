@@ -11,7 +11,7 @@ A clean, watch-style mini map plus key nav info on a small OLED. The Android app
 3. **Send** - every ~3 s the frame goes out as a WebSocket binary message (raw 1-bit XBM), plus a JSON nav message (turn, distance, road, speed).
 4. **Display** - the firmware draws the bitmap with U8g2 and overlays a small turn + distance badge (e.g. `<150m`). With no fresh map it falls back to a text nav screen.
 
-The app's **OLED tab** decodes the exact bytes that are sent, so it shows what the panel shows.
+The **OLED view** tile on the map decodes the exact bytes that are sent, so it shows what the panel shows. Drag it anywhere on the map.
 
 ## Hardware
 - **Board:** NodeMCU (ESP8266). ESP32 later for more headroom.

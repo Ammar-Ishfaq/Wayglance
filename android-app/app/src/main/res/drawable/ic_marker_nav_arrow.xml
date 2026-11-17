@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Your position while navigating: an arrow pointing the way you're heading. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="44dp"
+    android:height="44dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#330B6E99"
+        android:pathData="M24,2 a22,22 0 1,0 0.01,0 Z" />
+    <path
+        android:fillColor="#FF0B6E99"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round"
+        android:pathData="M24,6 L38,40 L24,32 L10,40 Z" />
+</vector>

@@ -29,6 +29,19 @@ class OsmApi(private val settingsRepository: SettingsRepository) {
         return response.body?.string() ?: "[]"
     }
 
+    /** Nearest named place for a point (Nominatim /reverse). */
+    suspend fun reverse(lat: Double, lon: Double): String {
+        val settings = settingsRepository.current()
+        val base = settings.geocodeBaseUrl.trimEnd('/')
+        val url = "$base/reverse?lat=$lat&lon=$lon&format=json&zoom=18"
+        val request = Request.Builder()
+            .url(url)
+            .header("User-Agent", settings.userAgent)
+            .build()
+        val response = client.newCall(request).execute()
+        return response.body?.string() ?: "{}"
+    }
+
     suspend fun route(fromLat: Double, fromLon: Double, toLat: Double, toLon: Double): String {
         val settings = settingsRepository.current()
         val base = settings.routeBaseUrl.trimEnd('/')

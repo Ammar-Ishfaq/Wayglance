@@ -57,15 +57,19 @@ class WayglanceService : Service() {
     private var loopJob: Job? = null
     private lateinit var fusedLocationClient: com.google.android.gms.location.FusedLocationProviderClient
 
+    private var lastBearing = 0f
+
     private val locationCallback = object : LocationCallback() {
         override fun onLocationResult(result: LocationResult) {
             val location = result.lastLocation ?: return
+            // Keep the last real heading when standing still, so the OLED arrow doesn't snap north.
+            if (location.hasBearing()) lastBearing = location.bearing
             controller.updateLocation(
                 NavPosition(
                     lat = location.latitude,
                     lon = location.longitude,
                     speedKmh = location.speed * 3.6,
-                    heading = location.bearing
+                    heading = lastBearing
                 )
             )
         }

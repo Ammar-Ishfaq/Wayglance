@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Route destination: a red flag. The pole's foot (x 9, y 38 of 40) is the exact point. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="40dp"
+    android:height="40dp"
+    android:viewportWidth="40"
+    android:viewportHeight="40">
+    <path
+        android:fillColor="#40000000"
+        android:pathData="M9,36 a5,2 0 1,0 0.01,0 Z" />
+    <path
+        android:strokeColor="#FF263238"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M9,4 V38" />
+    <path
+        android:fillColor="#FFE53935"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="1.5"
+        android:strokeLineJoin="round"
+        android:pathData="M10.5,4.5 H33 L27.5,12 L33,19.5 H10.5 Z" />
+</vector>

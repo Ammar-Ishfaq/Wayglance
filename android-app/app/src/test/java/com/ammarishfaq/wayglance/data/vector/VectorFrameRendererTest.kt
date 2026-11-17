@@ -97,4 +97,26 @@ class VectorFrameRendererTest {
         // A vertical line drawn 3px wide must cover three columns, not one.
         assertTrue(raster.get(7, 8) && raster.get(8, 8) && raster.get(9, 8))
     }
+
+    @Test
+    fun `position arrow points along the heading`() {
+        val view = VectorFrameRenderer.Viewport(centerLat, centerLon, 16.0)
+        fun litRows(heading: Float): Pair<Int, Int> {
+            val frame = VectorFrameRenderer.render(
+                emptyList(), view, 128, 64, invert = true,
+                current = centerLat to centerLon, heading = heading
+            )
+            val lit = { x: Int, y: Int -> val i = y * 128 + x; ((frame[i / 8].toInt() shr (i % 8)) and 1) == 1 }
+            // Count lit pixels in the arrow's front and back thirds along the vertical axis.
+            val above = (20..29).sumOf { y -> (54..74).count { x -> lit(x, y) } }
+            val below = (34..43).sumOf { y -> (54..74).count { x -> lit(x, y) } }
+            return above to below
+        }
+        val (northAbove, northBelow) = litRows(0f)
+        val (southAbove, southBelow) = litRows(180f)
+        // Heading north the tip is above centre; the wide wings are below. South mirrors that.
+        assertTrue("north above=$northAbove below=$northBelow", northBelow > northAbove)
+        assertTrue("south above=$southAbove below=$southBelow", southAbove > southBelow)
+        assertTrue(northAbove > 0 && southBelow > 0)
+    }
 }

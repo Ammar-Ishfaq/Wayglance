@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon silhouette (Android 13+): the module outline, turn arrow, route and WiFi waves in
+     one colour; the launcher tints it. Same geometry as ic_launcher_foreground. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.145"
+        android:scaleY="0.145"
+        android:translateX="16.88"
+        android:translateY="13.55">
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="14"
+            android:pathData="M132,150 H380 A32,32 0 0 1 412,182 V330 A32,32 0 0 1 380,362 H132 A32,32 0 0 1 100,330 V182 A32,32 0 0 1 132,150 Z" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="14"
+            android:strokeLineCap="square"
+            android:pathData="M166,272 V220 H194 M300,286 V236 H352" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M190,202 L216,220 L190,238 Z M249,376 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="10"
+            android:strokeLineCap="round"
+            android:pathData="M232,396 C240,390 248,386 256,386 C264,386 272,390 280,396 M214,416 C226,406 241,400 256,400 C271,400 286,406 298,416" />
+    </group>
+</vector>

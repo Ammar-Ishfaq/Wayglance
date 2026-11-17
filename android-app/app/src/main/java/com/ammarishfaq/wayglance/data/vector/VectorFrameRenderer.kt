@@ -60,6 +60,7 @@ object VectorFrameRenderer {
         invert: Boolean,
         route: List<Pair<Double, Double>> = emptyList(),
         current: Pair<Double, Double>? = null,
+        heading: Float = 0f,
         lineLayers: Map<String, Int> = emptyMap(),
         fillLayers: Set<String> = emptySet()
     ): ByteArray {
@@ -127,13 +128,15 @@ object VectorFrameRenderer {
             for (i in 0 until route.size - 1) raster.line(xs[i], ys[i], xs[i + 1], ys[i + 1], ROUTE_WIDTH, ink)
         }
 
-        // Current position: a ring with a cleared centre, so it is distinct from the route line.
+        // Current position: an arrow along the heading, on a cleared halo so it stands off the
+        // route line and the roads under it.
         current?.let {
-            val cx = sx(longitudeToWorldX(it.second, worldSize)).toInt()
-            val cy = sy(latitudeToWorldY(it.first, worldSize)).toInt()
-            for (dy in -3..3) for (dx in -3..3) raster.set(cx + dx, cy + dy, !ink)
-            for (dy in -2..2) for (dx in -2..2) raster.set(cx + dx, cy + dy, ink)
-            raster.set(cx, cy, !ink)
+            val cx = sx(longitudeToWorldX(it.second, worldSize))
+            val cy = sy(latitudeToWorldY(it.first, worldSize))
+            val (haloXs, haloYs) = PositionArrow.polygon(cx, cy, heading, PositionArrow.HALO_SCALE)
+            raster.fillPolygon(haloXs, haloYs, !ink)
+            val (xs, ys) = PositionArrow.polygon(cx, cy, heading)
+            raster.fillPolygon(xs, ys, ink)
         }
 
         return raster.toXbm()
