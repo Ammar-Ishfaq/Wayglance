@@ -54,6 +54,17 @@ class MapViewModel @Inject constructor(
     val status: StateFlow<String> = controller.statusText
     val navInfo: StateFlow<NavInfo?> = controller.navInfo
     val navigating: StateFlow<Boolean> = controller.navigating
+    val rerouting: StateFlow<Boolean> = controller.rerouting
+    val arrived: StateFlow<Boolean> = controller.arrived
+
+    init {
+        // The service replaces the route when rerouting; follow it so the map line updates.
+        viewModelScope.launch {
+            controller.route.collect { if (it != null && it !== route) route = it }
+        }
+    }
+
+    fun acknowledgeArrival() = controller.clearArrived()
 
     fun onLocation(lat: Double, lon: Double, speedKmh: Double, heading: Float) {
         currentLat = lat
