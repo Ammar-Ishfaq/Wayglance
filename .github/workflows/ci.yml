@@ -11,12 +11,22 @@ jobs:
       run:
         working-directory: android-app
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+      # Maven Central intermittently refuses shared runners, which surfaces as "plugin was not
+      # found". Resolve plugins and dependencies up front with retries so a blip doesn't fail CI.
+      - name: Resolve dependencies
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew :app:dependencies --configuration debugRuntimeClasspath --console=plain -q > /dev/null && exit 0
+            echo "Dependency resolution failed (attempt $attempt), retrying in 20s"
+            sleep 20
+          done
+          exit 1
       - name: Unit tests
         run: ./gradlew :app:testDebugUnitTest --console=plain
       - name: Release build (R8)
