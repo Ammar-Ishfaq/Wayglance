@@ -3,20 +3,31 @@ package com.ammarishfaq.wayglance.data.render
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.ColorFilter
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Point
 import android.graphics.PointF
+import android.graphics.Rect
 import com.ammarishfaq.wayglance.core.common.Constants
 import com.ammarishfaq.wayglance.data.local.TileSourceFactory
 import com.ammarishfaq.wayglance.domain.model.AppSettings
 import com.ammarishfaq.wayglance.domain.model.Route
 import com.ammarishfaq.wayglance.domain.nav.NavPosition
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
+import com.ammarishfaq.wayglance.domain.session.CaptureViewport
 import dagger.hilt.android.qualifiers.ApplicationContext
+import android.os.Handler
+import android.util.Log
+import android.os.Looper
+import android.os.Message
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.Projection
@@ -45,15 +56,94 @@ class OffscreenMapRenderer @Inject constructor(
     private var tileKey: String? = null
     private var navOverlay: NavPreviewOverlay? = null
 
-    suspend fun render(route: Route?, current: NavPosition?): Bitmap? {
+    /** The MapView and its overlays are shared with the UI preview, so serialize renders. */
+    private val mutex = Mutex()
+
+    suspend fun render(
+        route: Route?,
+        current: NavPosition?,
+        viewport: CaptureViewport? = null
+    ): Bitmap? = mutex.withLock {
         val settings = settingsRepository.current()
-        return withContext(Dispatchers.Main) {
+        withContext(Dispatchers.Main) {
             try {
-                renderMapView(route, current, settings)
+                // Prefer the map the user is looking at: the frame is then exactly the box on screen.
+                live?.let { source ->
+                    captureLive(source, settings)?.let { return@withContext it }
+                }
+                val view = prepareView(route, current, settings, viewport)
+                Log.d(
+                    TAG,
+                    "frame centre=${view.mapCenter.latitude},${view.mapCenter.longitude} " +
+                        "zoom=${"%.2f".format(view.zoomLevelDouble)} source=${if (viewport != null) "box" else "route"}"
+                )
+                // First draw requests the tiles; wait for them to arrive, then draw the real frame.
+                view.draw(Canvas(blankFrame(settings)))
+                val tilesArrived = awaitTiles(view)
+                Log.d(TAG, "tiles ${if (tilesArrived) "arrived" else "TIMED OUT after ${TILE_WAIT_MS}ms"}")
+                drawFrame(view, settings)
             } catch (t: Throwable) {
                 synthetic(route, current, settings)
             }
         }
+    }
+
+    /**
+     * The on-screen map the user is viewing, a way to find the frame box inside it, and the colour
+     * filter the screen applies to its tiles (dark theme), which the frame must not inherit.
+     */
+    private class LiveSource(val view: MapView, val boxProvider: () -> Rect?, val tilesFilter: () -> ColorFilter?)
+
+    @Volatile
+    private var live: LiveSource? = null
+
+    /** Called by the map screen while it is visible, so the OLED mirrors the same map. */
+    fun attachLive(view: MapView, boxProvider: () -> Rect?, tilesFilter: () -> ColorFilter? = { null }) {
+        live = LiveSource(view, boxProvider, tilesFilter)
+    }
+
+    fun detachLive(view: MapView) {
+        if (live?.view === view) live = null
+    }
+
+    /** Draws the on-screen map and crops the frame box out of it. Null if the box is not laid out. */
+    private fun captureLive(source: LiveSource, settings: AppSettings): Bitmap? {
+        val view = source.view
+        val box = source.boxProvider() ?: return null
+        if (view.width <= 0 || view.height <= 0) return null
+        val full = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        // Draw the tiles in their natural light colours: a dimmed dark-theme map would turn into a
+        // mostly lit 1-bit frame.
+        val filter = source.tilesFilter()
+        if (filter != null) view.overlayManager.tilesOverlay.setColorFilter(null)
+        try {
+            view.draw(Canvas(full))
+        } finally {
+            if (filter != null) view.overlayManager.tilesOverlay.setColorFilter(filter)
+        }
+        // The box is measured in window coordinates; the MapView's bitmap starts at its own origin,
+        // so shift the box into view space before cropping. Otherwise the crop drifts off the box.
+        val location = IntArray(2)
+        view.getLocationInWindow(location)
+        val crop = Rect(box)
+        crop.offset(-location[0], -location[1])
+        if (!crop.intersect(0, 0, full.width, full.height) || crop.width() <= 0 || crop.height() <= 0) return null
+        Log.d(TAG, "live crop box=${crop.left},${crop.top},${crop.right},${crop.bottom} view=${view.width}x${view.height}")
+        return Bitmap.createBitmap(full, crop.left, crop.top, crop.width(), crop.height())
+    }
+
+    private fun blankFrame(settings: AppSettings): Bitmap {
+        val panel = settings.panelType
+        // Greyscale keeps the map's natural light paper; only the 1-bit panel is inverted.
+        val background = if (!panel.grey && settings.invertDither) Color.BLACK else Color.WHITE
+        return Bitmap.createBitmap(panel.width, panel.height, Bitmap.Config.ARGB_8888)
+            .apply { eraseColor(background) }
+    }
+
+    private fun drawFrame(view: MapView, settings: AppSettings): Bitmap {
+        val bitmap = blankFrame(settings)
+        view.draw(Canvas(bitmap))
+        return bitmap
     }
 
     fun release() {
@@ -63,9 +153,16 @@ class OffscreenMapRenderer @Inject constructor(
         tileKey = null
     }
 
-    private fun renderMapView(route: Route?, current: NavPosition?, settings: AppSettings): Bitmap {
-        val width = Constants.SNAPSHOT_WIDTH
-        val height = Constants.SNAPSHOT_HEIGHT
+    /** Sizes, styles and positions the shared MapView for this frame. Does not draw. */
+    private fun prepareView(
+        route: Route?,
+        current: NavPosition?,
+        settings: AppSettings,
+        viewport: CaptureViewport?
+    ): MapView {
+        // Render on the exact OLED grid so the frame is a 1:1 crop of the box, with no downscale.
+        val width = settings.panelType.width
+        val height = settings.panelType.height
         val view = obtainMapView(settings)
         view.measure(
             android.view.View.MeasureSpec.makeMeasureSpec(width, android.view.View.MeasureSpec.EXACTLY),
@@ -79,26 +176,38 @@ class OffscreenMapRenderer @Inject constructor(
         navOverlay = overlay
         view.overlays.add(overlay)
 
-        val center = when {
-            current != null -> GeoPoint(current.lat, current.lon)
-            route?.points?.isNotEmpty() == true -> {
-                val mid = route.points[route.points.size / 2]
-                GeoPoint(mid.lat, mid.lon)
-            }
-            else -> GeoPoint(31.5204, 74.3587)
+        // The on-screen box is the source of truth: centre and zoom come from it when the map is
+        // being viewed. Otherwise fall back to the route/GPS framing used for background streaming.
+        if (viewport != null) {
+            view.controller.setZoom(viewport.zoom)
+            view.controller.setCenter(GeoPoint(viewport.centerLat, viewport.centerLon))
+        } else {
+            val (centerLat, centerLon) = OledCapture.center(route, current)
+            view.controller.setZoom(OledCapture.zoom(route, current))
+            view.controller.setCenter(GeoPoint(centerLat, centerLon))
         }
-        val zoom = when {
-            current != null -> 16.5
-            route != null -> 13.5
-            else -> 15.0
-        }
-        view.controller.setZoom(zoom)
-        view.controller.setCenter(center)
 
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-        bitmap.eraseColor(if (settings.invertDither) Color.BLACK else Color.WHITE)
-        view.draw(Canvas(bitmap))
-        return bitmap
+        return view
+    }
+
+    /**
+     * osmdroid downloads tiles asynchronously. Draw once to request them, then wait (bounded) for a
+     * download to finish and draw again, so the frame contains the map instead of an empty paper.
+     */
+    /** @return true if a tile finished downloading before the timeout, false otherwise. */
+    private suspend fun awaitTiles(view: MapView, timeoutMs: Long = TILE_WAIT_MS): Boolean {
+        val arrived = CompletableDeferred<Unit>()
+        val handler = object : Handler(Looper.getMainLooper()) {
+            override fun handleMessage(msg: Message) {
+                if (!arrived.isCompleted) arrived.complete(Unit)
+            }
+        }
+        view.tileProvider.tileRequestCompleteHandlers.add(handler)
+        return try {
+            withTimeoutOrNull(timeoutMs) { arrived.await() } != null
+        } finally {
+            view.tileProvider.tileRequestCompleteHandlers.remove(handler)
+        }
     }
 
     private fun obtainMapView(settings: AppSettings): MapView {
@@ -179,7 +288,7 @@ class OffscreenMapRenderer @Inject constructor(
         private val routePaint = Paint().apply {
             isAntiAlias = true
             style = Paint.Style.STROKE
-            strokeWidth = 3.5f
+            strokeWidth = 6f
             color = inkColor
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
@@ -206,16 +315,21 @@ class OffscreenMapRenderer @Inject constructor(
             val reuse = Point()
             route?.points?.firstOrNull()?.let {
                 projection.toPixels(GeoPoint(it.lat, it.lon), reuse)
-                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 4f, dotPaint)
+                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 7f, dotPaint)
             }
             route?.points?.lastOrNull()?.let {
                 projection.toPixels(GeoPoint(it.lat, it.lon), reuse)
-                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 4f, dotPaint)
+                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 7f, dotPaint)
             }
             current?.let {
                 projection.toPixels(GeoPoint(it.lat, it.lon), reuse)
-                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 4f, dotPaint)
+                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 7f, dotPaint)
             }
         }
+    }
+
+    private companion object {
+        const val TAG = "OledRender"
+        const val TILE_WAIT_MS = 1500L
     }
 }

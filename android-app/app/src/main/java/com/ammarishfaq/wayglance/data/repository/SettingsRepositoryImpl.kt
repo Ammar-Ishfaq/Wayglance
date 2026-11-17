@@ -2,6 +2,7 @@ package com.ammarishfaq.wayglance.data.repository
 
 import com.ammarishfaq.wayglance.data.local.AppPreferences
 import com.ammarishfaq.wayglance.domain.model.AppSettings
+import com.ammarishfaq.wayglance.domain.model.PanelType
 import com.ammarishfaq.wayglance.domain.model.ThemeMode
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import kotlinx.coroutines.flow.Flow
@@ -22,8 +23,8 @@ class SettingsRepositoryImpl @Inject constructor(
         prefs.setThemeMode(mode)
     }
 
-    override suspend fun setDevice(host: String, port: Int) {
-        prefs.setDevice(host, port)
+    override suspend fun setDevice(host: String, port: Int, pairingCode: String) {
+        prefs.setDevice(host, port, pairingCode)
     }
 
     override suspend fun setTileSource(urlTemplate: String, attribution: String) {
@@ -42,11 +43,23 @@ class SettingsRepositoryImpl @Inject constructor(
         prefs.setUserAgent(userAgent)
     }
 
+    override suspend fun setPanelType(panel: PanelType) {
+        prefs.setPanelType(panel)
+    }
+
     override suspend fun setInvertDither(invert: Boolean) {
         prefs.setInvertDither(invert)
     }
 
+    override suspend fun setDitherMap(dither: Boolean) {
+        prefs.setDitherMap(dither)
+    }
+
     override suspend fun setAutoSend(autoSend: Boolean) {
         prefs.setAutoSend(autoSend)
+    }
+
+    override suspend fun setOnboardingCompleted(completed: Boolean) {
+        prefs.setOnboardingCompleted(completed)
     }
 }

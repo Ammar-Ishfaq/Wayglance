@@ -2,6 +2,7 @@ package com.ammarishfaq.wayglance.domain.session
 
 import com.ammarishfaq.wayglance.domain.model.Place
 import com.ammarishfaq.wayglance.domain.model.Route
+import com.ammarishfaq.wayglance.domain.nav.NavInfo
 import com.ammarishfaq.wayglance.domain.nav.NavPosition
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,6 +34,33 @@ class NavigationController @Inject constructor() {
 
     private val _statusText = MutableStateFlow("")
     val statusText: StateFlow<String> = _statusText.asStateFlow()
+
+    /**
+     * The map view the user is looking at, translated into what the OLED should show: the centre of
+     * the on-screen 2:1 frame and the zoom at which the frame's content fills 128x64 exactly.
+     */
+    private val _viewport = MutableStateFlow<CaptureViewport?>(null)
+    val viewport: StateFlow<CaptureViewport?> = _viewport.asStateFlow()
+
+    fun setViewport(viewport: CaptureViewport?) {
+        _viewport.value = viewport
+    }
+
+    /** Live turn-by-turn state for the current route and position. */
+    private val _navInfo = MutableStateFlow<NavInfo?>(null)
+    val navInfo: StateFlow<NavInfo?> = _navInfo.asStateFlow()
+
+    /** True while the user is actually navigating (camera follows, banner shows). */
+    private val _navigating = MutableStateFlow(false)
+    val navigating: StateFlow<Boolean> = _navigating.asStateFlow()
+
+    fun setNavInfo(info: NavInfo?) {
+        _navInfo.value = info
+    }
+
+    fun setNavigating(navigating: Boolean) {
+        _navigating.value = navigating
+    }
 
     fun setRoute(route: Route?, start: Place?, end: Place?) {
         _route.value = route

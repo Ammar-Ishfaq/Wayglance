@@ -6,11 +6,21 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.ammarishfaq.wayglance.ui.screens.connection.ConnectionScreen
 import com.ammarishfaq.wayglance.ui.screens.main.MainTabsScreen
+import com.ammarishfaq.wayglance.ui.screens.onboarding.OnboardingScreen
 
 @Composable
-fun AppNavHost() {
+fun AppNavHost(startDestination: String) {
     val navController = rememberNavController()
-    NavHost(navController = navController, startDestination = NavRoutes.Connection.route) {
+    NavHost(navController = navController, startDestination = startDestination) {
+        composable(NavRoutes.Onboarding.route) {
+            OnboardingScreen(
+                onFinish = {
+                    navController.navigate(NavRoutes.Connection.route) {
+                        popUpTo(NavRoutes.Onboarding.route) { inclusive = true }
+                    }
+                }
+            )
+        }
         composable(NavRoutes.Connection.route) {
             ConnectionScreen(
                 onEnter = {

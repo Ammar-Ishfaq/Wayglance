@@ -2,6 +2,8 @@ package com.ammarishfaq.wayglance.ui.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,8 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ammarishfaq.wayglance.core.common.Constants
+import com.ammarishfaq.wayglance.domain.model.PanelType
 import com.ammarishfaq.wayglance.domain.model.ThemeMode
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreenContent(
     viewModel: SettingsViewModel = hiltViewModel()
@@ -41,6 +45,7 @@ fun SettingsScreenContent(
 
     var host by remember(settings.deviceHost) { mutableStateOf(settings.deviceHost) }
     var port by remember(settings.devicePort) { mutableStateOf(settings.devicePort.toString()) }
+    var pairingCode by remember(settings.devicePairingCode) { mutableStateOf(settings.devicePairingCode) }
     var tileUrl by remember(settings.tileUrlTemplate) { mutableStateOf(settings.tileUrlTemplate) }
     var tileAttribution by remember(settings.tileAttribution) { mutableStateOf(settings.tileAttribution) }
     var geocodeUrl by remember(settings.geocodeBaseUrl) { mutableStateOf(settings.geocodeBaseUrl) }
@@ -84,13 +89,37 @@ fun SettingsScreenContent(
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
             modifier = Modifier.fillMaxWidth()
         )
+        OutlinedTextField(
+            value = pairingCode,
+            onValueChange = { input -> pairingCode = input.filter { it.isDigit() }.take(6) },
+            label = { Text("Pairing code (on the OLED)") },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+            modifier = Modifier.fillMaxWidth()
+        )
         Button(onClick = {
-            viewModel.setDevice(host.trim(), port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT)
+            viewModel.setDevice(host.trim(), port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT, pairingCode.trim())
         }) { Text("Save device") }
 
         HorizontalDivider()
 
         SectionTitle("Map & rendering")
+        Text("OLED panel", style = MaterialTheme.typography.bodyMedium)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PanelType.entries.forEach { panel ->
+                FilterChip(
+                    selected = settings.panelType == panel,
+                    onClick = { viewModel.setPanelType(panel) },
+                    label = { Text(panel.label) }
+                )
+            }
+        }
+        Text(
+            "1-bit panels (0.96\" 128x64, 0.91\" 128x32) draw roads and the route as crisp lines " +
+                "from vector tiles. 128x128 grey (SSD1327) shows the full map with 16 shades.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -104,6 +133,20 @@ fun SettingsScreenContent(
                 )
             }
             Switch(checked = settings.invertDither, onCheckedChange = { viewModel.setInvertDither(it) })
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text("Dither map (detail)", style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    "Off = crisp vector lines (recommended). On = dithered raster map: more tones but looks like dots.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Switch(checked = settings.ditherMap, onCheckedChange = { viewModel.setDitherMap(it) })
         }
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -170,7 +213,7 @@ fun SettingsScreenContent(
         HorizontalDivider()
 
         SectionTitle("Attribution & licence")
-        Text("Map data: © OpenStreetMap contributors (ODbL)")
+        Text(Constants.MAP_CREDITS)
         Text("No Google Maps SDK, tiles or MediaProjection is used.", style = MaterialTheme.typography.bodySmall)
         Spacer(Modifier.height(8.dp))
     }

@@ -9,3 +9,10 @@
 
 # Gson model classes are parsed by field name.
 -keep class com.ammarishfaq.wayglance.domain.model.** { *; }
+
+# Enum names are persisted in DataStore (PanelType, ThemeMode) and read back with valueOf.
+-keepclassmembers enum com.ammarishfaq.wayglance.** { *; }
+
+# Keep crash stack traces readable (map with the mapping.txt R8 writes).
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile

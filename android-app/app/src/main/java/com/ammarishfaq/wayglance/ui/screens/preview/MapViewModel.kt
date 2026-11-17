@@ -7,7 +7,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ammarishfaq.wayglance.domain.model.Place
 import com.ammarishfaq.wayglance.domain.model.Route
+import com.ammarishfaq.wayglance.domain.nav.NavFrameBuilder
+import com.ammarishfaq.wayglance.domain.nav.NavInfo
 import com.ammarishfaq.wayglance.domain.nav.NavPosition
+import com.ammarishfaq.wayglance.domain.session.CaptureViewport
 import com.ammarishfaq.wayglance.domain.session.NavigationController
 import com.ammarishfaq.wayglance.domain.usecase.GetRouteUseCase
 import com.ammarishfaq.wayglance.domain.usecase.SearchPlacesUseCase
@@ -20,6 +23,7 @@ import javax.inject.Inject
 class MapViewModel @Inject constructor(
     private val getRoute: GetRouteUseCase,
     private val searchPlaces: SearchPlacesUseCase,
+    private val navFrameBuilder: NavFrameBuilder,
     private val controller: NavigationController
 ) : ViewModel() {
 
@@ -41,14 +45,36 @@ class MapViewModel @Inject constructor(
         private set
     var currentLon by mutableStateOf<Double?>(null)
         private set
+    var speedKmh by mutableStateOf(0.0)
+        private set
 
     val active: StateFlow<Boolean> = controller.active
     val status: StateFlow<String> = controller.statusText
+    val navInfo: StateFlow<NavInfo?> = controller.navInfo
+    val navigating: StateFlow<Boolean> = controller.navigating
 
     fun onLocation(lat: Double, lon: Double, speedKmh: Double, heading: Float) {
         currentLat = lat
         currentLon = lon
-        controller.updateLocation(NavPosition(lat, lon, speedKmh, heading))
+        this.speedKmh = speedKmh
+        val position = NavPosition(lat, lon, speedKmh, heading)
+        controller.updateLocation(position)
+        route?.let { controller.setNavInfo(navFrameBuilder.compute(it, position)) }
+    }
+
+    fun setNavigating(navigating: Boolean) {
+        controller.setNavigating(navigating)
+    }
+
+    /** Publishes what the OLED should show, derived from the on-screen map. */
+    fun updateViewport(lonPerScreenPx: Double, frameWidthPx: Int, panelWidth: Int, lat: Double, lon: Double) {
+        CaptureViewport.fromMap(
+            lonPerScreenPx = lonPerScreenPx,
+            frameWidthPx = frameWidthPx,
+            panelWidth = panelWidth,
+            centerLat = lat,
+            centerLon = lon
+        )?.let { controller.setViewport(it) }
     }
 
     fun search(query: String) {
@@ -73,6 +99,14 @@ class MapViewModel @Inject constructor(
         recompute()
     }
 
+    fun clearEnd() {
+        end = null
+        route = null
+        error = null
+        controller.setRoute(null, start, null)
+        controller.setNavInfo(null)
+    }
+
     fun useMyLocationAsStart() {
         start = null
         recompute()
@@ -88,9 +122,13 @@ class MapViewModel @Inject constructor(
             route = result
             if (result == null) error = "Could not calculate a route"
             controller.setRoute(result, start, to)
+            controller.setNavInfo(result?.let { computed -> currentPosition()?.let { navFrameBuilder.compute(computed, it) } })
             routing = false
         }
     }
+
+    private fun currentPosition(): NavPosition? =
+        currentLat?.let { lat -> currentLon?.let { lon -> NavPosition(lat, lon, 0.0, 0f) } }
 
     private fun startPoint(): Pair<Double, Double>? =
         start?.let { it.lat to it.lon } ?: currentLat?.let { lat -> currentLon?.let { lon -> lat to lon } }

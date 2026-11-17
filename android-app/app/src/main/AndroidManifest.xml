@@ -11,19 +11,19 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
-        android:name=".MapWatchApp"
+        android:name=".WayglanceApp"
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:label="Wayglance"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.MapWatch"
+        android:theme="@style/Theme.Wayglance"
         android:usesCleartextTraffic="true"
         tools:targetApi="31">
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:theme="@style/Theme.MapWatch">
+            android:theme="@style/Theme.Wayglance.Splash">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -31,7 +31,7 @@
         </activity>
 
         <service
-            android:name=".service.MapWatchService"
+            android:name=".service.WayglanceService"
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="location" />

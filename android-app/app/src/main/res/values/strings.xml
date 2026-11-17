@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Map Watch</string>
+    <string name="app_name">Wayglance</string>
     <string name="osm_attribution">© OpenStreetMap contributors</string>
 </resources>

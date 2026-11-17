@@ -1,5 +1,7 @@
 package com.ammarishfaq.wayglance.ui.screens.connection
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -17,6 +23,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,23 +51,26 @@ fun ConnectionScreen(
 ) {
     val settings by settingsViewModel.settings.collectAsStateWithLifecycle()
     val state by connectionViewModel.state.collectAsStateWithLifecycle()
+    val scanning by connectionViewModel.scanning.collectAsStateWithLifecycle()
+    val found by connectionViewModel.found.collectAsStateWithLifecycle()
 
-    var host by remember { mutableStateOf("") }
-    var port by remember { mutableStateOf("") }
-    var seeded by remember { mutableStateOf(false) }
-
-    LaunchedEffect(settings.deviceHost, settings.devicePort) {
-        if (!seeded) {
-            host = settings.deviceHost
-            port = settings.devicePort.toString()
-            seeded = true
-        }
-    }
+    // Seed from the saved settings; re-seeds once DataStore delivers the persisted value.
+    var host by remember(settings.deviceHost) { mutableStateOf(settings.deviceHost) }
+    var port by remember(settings.devicePort) { mutableStateOf(settings.devicePort.toString()) }
+    var code by remember(settings.devicePairingCode) { mutableStateOf(settings.devicePairingCode) }
 
     LaunchedEffect(state) {
         if (state is ConnectionState.Connected) {
-            settingsViewModel.setDevice(host.trim(), port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT)
+            settingsViewModel.setDevice(host.trim(), port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT, code.trim())
             onEnter()
+        }
+    }
+
+    // A single board found: fill it in so the user only has to type the code.
+    LaunchedEffect(found) {
+        found?.singleOrNull()?.let {
+            host = it.host
+            port = it.port.toString()
         }
     }
 
@@ -73,30 +83,77 @@ fun ConnectionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Icon(
+                Icons.Filled.Router,
+                contentDescription = null,
+                modifier = Modifier.size(56.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(16.dp))
             Text(
-                "Send your route preview to the NodeMCU OLED over WebSocket (ws://IP:81).",
+                "Power on the Wayglance board on the same WiFi. Its IP and 6-digit pairing code " +
+                    "are shown on the OLED.",
                 textAlign = TextAlign.Center,
                 style = MaterialTheme.typography.bodyMedium
             )
             Spacer(Modifier.height(16.dp))
-            OutlinedTextField(
-                value = host,
-                onValueChange = { host = it },
-                label = { Text("Device IP / host") },
-                singleLine = true,
+            OutlinedButton(
+                onClick = { connectionViewModel.findDevices() },
+                enabled = !scanning,
                 modifier = Modifier.fillMaxWidth()
-            )
+            ) {
+                if (scanning) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Spacer(Modifier.size(8.dp))
+                }
+                Text(if (scanning) "Searching…" else "Find device on WiFi")
+            }
+            found?.let { devices ->
+                if (devices.isEmpty()) {
+                    Text(
+                        "No board found. Check it is on the same WiFi, or type the IP from the OLED.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = TextAlign.Center
+                    )
+                } else if (devices.size > 1) {
+                    devices.forEach { device ->
+                        TextButton(onClick = {
+                            host = device.host
+                            port = device.port.toString()
+                        }) { Text("${device.name} · ${device.host}") }
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    label = { Text("Device IP / host") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = port,
+                    onValueChange = { input -> port = input.filter { it.isDigit() } },
+                    label = { Text("Port") },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.width(96.dp)
+                )
+            }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
-                value = port,
-                onValueChange = { input -> port = input.filter { it.isDigit() } },
-                label = { Text("Port") },
+                value = code,
+                onValueChange = { input -> code = input.filter { it.isDigit() }.take(6) },
+                label = { Text("Pairing code (on the OLED)") },
                 singleLine = true,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(Modifier.height(16.dp))
@@ -104,10 +161,11 @@ fun ConnectionScreen(
                 onClick = {
                     connectionViewModel.connect(
                         host.trim(),
-                        port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT
+                        port.toIntOrNull() ?: Constants.DEFAULT_WS_PORT,
+                        code.trim()
                     )
                 },
-                enabled = host.isNotBlank() && !connecting,
+                enabled = host.isNotBlank() && code.length == 6 && !connecting,
                 modifier = Modifier.fillMaxWidth()
             ) {
                 if (connecting) {
@@ -116,29 +174,26 @@ fun ConnectionScreen(
                 }
                 Text(if (connecting) "Connecting…" else "Connect")
             }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onEnter, modifier = Modifier.fillMaxWidth()) {
-                Text("Skip for now")
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Only failures need saying here; progress is on the button.
+            (state as? ConnectionState.Error)?.let { error ->
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    text = when (val s = state) {
-                        is ConnectionState.Connected -> "Connected to ${s.host}:${s.port}"
-                        is ConnectionState.Connecting -> "Connecting…"
-                        is ConnectionState.Error -> "Failed: ${s.message}"
-                        else -> "Not connected"
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "Couldn't connect: ${error.message}",
+                    color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center
                 )
             }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onEnter, modifier = Modifier.fillMaxWidth()) {
+                Text("Skip for now")
+            }
             Spacer(Modifier.height(24.dp))
             Text(
-                "Map data: © OpenStreetMap contributors (ODbL)",
+                Constants.MAP_CREDITS,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center
             )
         }
     }
