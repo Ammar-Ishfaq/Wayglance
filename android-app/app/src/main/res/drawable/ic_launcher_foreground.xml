@@ -1,19 +1,98 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Launcher foreground: the splash pin scaled into the adaptive-icon safe zone (66dp circle
-     centred in 108dp), so launcher masks never clip it. -->
+<!-- Launcher foreground: the OLED module showing a turn and the route, WiFi waves to the phone,
+     and the capture-box corners. Drawn on a 512 grid and scaled into the adaptive-icon safe zone
+     (66dp circle centred in 108dp) so launcher masks never clip it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:pivotX="54"
-        android:pivotY="54"
-        android:scaleX="0.68"
-        android:scaleY="0.68">
+        android:scaleX="0.145"
+        android:scaleY="0.145"
+        android:translateX="16.88"
+        android:translateY="13.55">
+
+        <!-- Capture-box corners -->
+        <path
+            android:strokeColor="#FF00C8FF"
+            android:strokeWidth="9"
+            android:strokeLineCap="square"
+            android:pathData="M80,154 L80,130 L104,130 M432,154 L432,130 L408,130 M80,358 L80,382 L104,382 M432,358 L432,382 L408,382" />
+
+        <!-- Module bezel and screws -->
+        <path
+            android:fillColor="#FF05080A"
+            android:strokeColor="#FF16252F"
+            android:strokeWidth="6"
+            android:pathData="M132,146 H380 A36,36 0 0 1 416,182 V330 A36,36 0 0 1 380,366 H132 A36,36 0 0 1 96,330 V182 A36,36 0 0 1 132,146 Z" />
+        <path
+            android:fillColor="#FF3A4D59"
+            android:pathData="M119,174 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z M383,174 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z M119,338 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z M383,338 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0 Z" />
+
+        <!-- 2:1 panel -->
+        <path
+            android:fillColor="#FF000000"
+            android:strokeColor="#FF00C8FF"
+            android:strokeWidth="6"
+            android:pathData="M150,176 H362 A14,14 0 0 1 376,190 V282 A14,14 0 0 1 362,296 H150 A14,14 0 0 1 136,282 V190 A14,14 0 0 1 150,176 Z" />
+
+        <!-- Left half: turn arrow -->
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="13"
+            android:strokeLineCap="square"
+            android:pathData="M166,272 V220 H194" />
         <path
             android:fillColor="#FFFFFFFF"
-            android:fillType="evenOdd"
-            android:pathData="M54,20 C40.7,20 30,30.7 30,44 C30,62 54,88 54,88 C54,88 78,62 78,44 C78,30.7 67.3,20 54,20 Z M54,37 A8,8 0 1,0 54,53 A8,8 0 1,0 54,37 Z" />
+            android:pathData="M190,202 L216,220 L190,238 Z" />
+
+        <!-- Dotted divider -->
+        <path
+            android:strokeColor="#CC00C8FF"
+            android:strokeWidth="4"
+            android:strokeLineCap="round"
+            android:pathData="M228,192 V198 M228,208 V214 M228,224 V230 M228,240 V246 M228,256 V262 M228,272 V278" />
+
+        <!-- Right half: streets, route turn, position -->
+        <path
+            android:strokeColor="#99FFFFFF"
+            android:strokeWidth="4"
+            android:pathData="M240,236 H366 M300,186 V286" />
+        <path
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="11"
+            android:strokeLineCap="square"
+            android:pathData="M300,286 V236 H352" />
+        <path
+            android:fillColor="#FF000000"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeWidth="4"
+            android:pathData="M293,229 h14 v14 h-14 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:strokeColor="#FF00C8FF"
+            android:strokeWidth="4"
+            android:pathData="M291,268 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0 Z" />
+
+        <!-- Live link to the phone -->
+        <path
+            android:fillColor="#FF00C8FF"
+            android:pathData="M249,376 a7,7 0 1,0 14,0 a7,7 0 1,0 -14,0 Z" />
+        <path
+            android:strokeColor="#E600C8FF"
+            android:strokeWidth="9"
+            android:strokeLineCap="round"
+            android:pathData="M232,396 C240,390 248,386 256,386 C264,386 272,390 280,396" />
+        <path
+            android:strokeColor="#9900C8FF"
+            android:strokeWidth="8"
+            android:strokeLineCap="round"
+            android:pathData="M214,416 C226,406 241,400 256,400 C271,400 286,406 298,416" />
+        <path
+            android:strokeColor="#5900C8FF"
+            android:strokeWidth="7"
+            android:strokeLineCap="round"
+            android:pathData="M196,436 C214,422 235,414 256,414 C277,414 298,422 316,436" />
     </group>
 </vector>
