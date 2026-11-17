@@ -44,10 +44,12 @@ class MainActivity : ComponentActivity() {
             WayglanceTheme(themeMode = settings.themeMode) {
                 if (loaded) {
                     AppNavHost(
-                        startDestination = if (settings.onboardingCompleted) {
-                            NavRoutes.Connection.route
-                        } else {
-                            NavRoutes.Onboarding.route
+                        // Once a board is paired the app opens on the map; the service connects
+                        // with the saved details, and Settings can change them.
+                        startDestination = when {
+                            !settings.onboardingCompleted -> NavRoutes.Onboarding.route
+                            settings.devicePairingCode.isBlank() -> NavRoutes.Connection.route
+                            else -> NavRoutes.Main.route
                         }
                     )
                 }

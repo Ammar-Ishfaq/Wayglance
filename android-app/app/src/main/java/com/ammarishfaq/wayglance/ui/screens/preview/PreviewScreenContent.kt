@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Straight
 import androidx.compose.material.icons.filled.TurnLeft
 import androidx.compose.material.icons.filled.TurnRight
@@ -66,6 +65,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.onGloballyPositioned
 import android.graphics.Rect
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -432,11 +432,16 @@ fun PreviewScreenContent(
             }
         }
 
+        // Kept clear of the OLED inset and on a light backing so it stays readable over any map.
         Text(
-            "Map data: © OpenStreetMap contributors",
+            "© OpenStreetMap contributors",
             modifier = Modifier
                 .align(Alignment.BottomStart)
-                .padding(8.dp),
+                .padding(start = 8.dp, bottom = 8.dp, end = 200.dp)
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color.White.copy(alpha = 0.75f))
+                .padding(horizontal = 4.dp, vertical = 2.dp),
+            color = Color.Black,
             style = MaterialTheme.typography.labelSmall
         )
     }
@@ -535,24 +540,20 @@ private fun RoutePlannerCard(
 ) {
     Card(modifier = modifier, shape = RoundedCornerShape(20.dp)) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onPickStart)
-            ) {
-                Icon(Icons.Default.Search, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("From: " + (viewModel.start?.displayName?.take(36) ?: "Your location"))
-            }
-            Text(
-                "To: " + (viewModel.end?.displayName?.take(36) ?: "Tap to choose destination"),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onPickEnd)
+            PlaceRow(
+                icon = Icons.Filled.MyLocation,
+                text = viewModel.start?.displayName ?: "Your location",
+                placeholder = false,
+                onClick = onPickStart
+            )
+            PlaceRow(
+                icon = Icons.Filled.Flag,
+                text = viewModel.end?.displayName ?: "Where to?",
+                placeholder = viewModel.end == null,
+                onClick = onPickEnd
             )
             if (viewModel.routing) {
                 LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -566,15 +567,20 @@ private fun RoutePlannerCard(
             viewModel.error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
+            // With no destination yet, the main action is choosing one.
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = onPickEnd) { Text("Set route") }
-                Button(
-                    onClick = onStartNavigation,
-                    enabled = viewModel.route != null && !navigating
-                ) { Text("Start navigation") }
-            }
-            OutlinedButton(onClick = onToggleStreaming, modifier = Modifier.fillMaxWidth()) {
-                Text(if (active) "Stop map on OLED" else "Show map on OLED")
+                if (viewModel.route != null) {
+                    Button(
+                        onClick = onStartNavigation,
+                        enabled = !navigating,
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Navigate") }
+                } else {
+                    Button(onClick = onPickEnd, modifier = Modifier.weight(1f)) { Text("Set route") }
+                }
+                OutlinedButton(onClick = onToggleStreaming, modifier = Modifier.weight(1f)) {
+                    Text(if (active) "Stop OLED" else "Show on OLED")
+                }
             }
             if (status.isNotBlank()) {
                 Text(
@@ -584,6 +590,33 @@ private fun RoutePlannerCard(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun PlaceRow(icon: ImageVector, text: String, placeholder: Boolean, onClick: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        Icon(
+            icon,
+            contentDescription = null,
+            modifier = Modifier.size(20.dp),
+            tint = MaterialTheme.colorScheme.primary
+        )
+        Spacer(Modifier.width(12.dp))
+        Text(
+            text,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            color = if (placeholder) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface
+        )
     }
 }
 

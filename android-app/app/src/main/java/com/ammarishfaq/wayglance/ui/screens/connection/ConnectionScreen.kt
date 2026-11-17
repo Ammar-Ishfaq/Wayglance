@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -81,9 +85,15 @@ fun ConnectionScreen(
                 .padding(padding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            Icon(
+                Icons.Filled.Router,
+                contentDescription = null,
+                modifier = Modifier.size(56.dp),
+                tint = MaterialTheme.colorScheme.primary
+            )
+            Spacer(Modifier.height(16.dp))
             Text(
                 "Power on the Wayglance board on the same WiFi. Its IP and 6-digit pairing code " +
                     "are shown on the OLED.",
@@ -120,22 +130,23 @@ fun ConnectionScreen(
                 }
             }
             Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = host,
-                onValueChange = { host = it },
-                label = { Text("Device IP / host") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Spacer(Modifier.height(8.dp))
-            OutlinedTextField(
-                value = port,
-                onValueChange = { input -> port = input.filter { it.isDigit() } },
-                label = { Text("Port") },
-                singleLine = true,
-                keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
-                modifier = Modifier.fillMaxWidth()
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = host,
+                    onValueChange = { host = it },
+                    label = { Text("Device IP / host") },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = port,
+                    onValueChange = { input -> port = input.filter { it.isDigit() } },
+                    label = { Text("Port") },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.width(96.dp)
+                )
+            }
             Spacer(Modifier.height(8.dp))
             OutlinedTextField(
                 value = code,
@@ -163,23 +174,19 @@ fun ConnectionScreen(
                 }
                 Text(if (connecting) "Connecting…" else "Connect")
             }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(onClick = onEnter, modifier = Modifier.fillMaxWidth()) {
-                Text("Skip for now")
-            }
-            Spacer(Modifier.height(16.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Only failures need saying here; progress is on the button.
+            (state as? ConnectionState.Error)?.let { error ->
+                Spacer(Modifier.height(8.dp))
                 Text(
-                    text = when (val s = state) {
-                        is ConnectionState.Connected -> "Connected to ${s.host}:${s.port}"
-                        is ConnectionState.Connecting -> "Connecting…"
-                        is ConnectionState.Error -> "Failed: ${s.message}"
-                        else -> "Not connected"
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    "Couldn't connect: ${error.message}",
+                    color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center
                 )
+            }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = onEnter, modifier = Modifier.fillMaxWidth()) {
+                Text("Skip for now")
             }
             Spacer(Modifier.height(24.dp))
             Text(
