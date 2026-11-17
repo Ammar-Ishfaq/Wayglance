@@ -64,7 +64,8 @@ class OledFrameProducer @Inject constructor(
             height = panel.height,
             invert = settings.invertDither,
             route = route?.points?.map { it.lat to it.lon }.orEmpty(),
-            current = current?.let { it.lat to it.lon }
+            current = current?.let { it.lat to it.lon },
+            heading = current?.heading ?: 0f
         )
         Log.d(TAG, "vector frame z=${"%.2f".format(viewport.zoom)} tiles=${tiles.size}")
         return OledFrame(bytes, grey = false, width = panel.width, height = panel.height)

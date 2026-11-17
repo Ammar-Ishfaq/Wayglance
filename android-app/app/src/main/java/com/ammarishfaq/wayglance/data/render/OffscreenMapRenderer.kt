@@ -12,6 +12,7 @@ import android.graphics.PointF
 import android.graphics.Rect
 import com.ammarishfaq.wayglance.core.common.Constants
 import com.ammarishfaq.wayglance.data.local.TileSourceFactory
+import com.ammarishfaq.wayglance.data.vector.PositionArrow
 import com.ammarishfaq.wayglance.domain.model.AppSettings
 import com.ammarishfaq.wayglance.domain.model.Route
 import com.ammarishfaq.wayglance.domain.nav.NavPosition
@@ -267,7 +268,10 @@ class OffscreenMapRenderer @Inject constructor(
         val dot = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL; color = ink }
         points.firstOrNull()?.let { canvas.drawCircle(screen(it.lat, it.lon).x, screen(it.lat, it.lon).y, 4f, dot) }
         points.lastOrNull()?.let { canvas.drawCircle(screen(it.lat, it.lon).x, screen(it.lat, it.lon).y, 4f, dot) }
-        current?.let { canvas.drawCircle(screen(it.lat, it.lon).x, screen(it.lat, it.lon).y, 4f, dot) }
+        current?.let {
+            val at = screen(it.lat, it.lon)
+            drawPositionArrow(canvas, at.x, at.y, it.heading, scale = 0.8f, ink = ink)
+        }
         return bitmap
     }
 
@@ -323,13 +327,29 @@ class OffscreenMapRenderer @Inject constructor(
             }
             current?.let {
                 projection.toPixels(GeoPoint(it.lat, it.lon), reuse)
-                canvas.drawCircle(reuse.x.toFloat(), reuse.y.toFloat(), 7f, dotPaint)
+                drawPositionArrow(canvas, reuse.x.toFloat(), reuse.y.toFloat(), it.heading, scale = 1.6f, ink = inkColor)
             }
         }
     }
 
     private companion object {
         const val TAG = "OledRender"
+
+        /** The position arrow (see [PositionArrow]) on a background-coloured halo. */
+        fun drawPositionArrow(canvas: Canvas, x: Float, y: Float, heading: Float, scale: Float, ink: Int) {
+            val background = if (ink == Color.WHITE) Color.BLACK else Color.WHITE
+            val paint = Paint().apply { isAntiAlias = true; style = Paint.Style.FILL }
+            fun path(polygon: Pair<FloatArray, FloatArray>) = Path().apply {
+                val (xs, ys) = polygon
+                moveTo(xs[0], ys[0])
+                for (i in 1 until xs.size) lineTo(xs[i], ys[i])
+                close()
+            }
+            paint.color = background
+            canvas.drawPath(path(PositionArrow.polygon(x, y, heading, scale * PositionArrow.HALO_SCALE)), paint)
+            paint.color = ink
+            canvas.drawPath(path(PositionArrow.polygon(x, y, heading, scale)), paint)
+        }
         const val TILE_WAIT_MS = 1500L
     }
 }
