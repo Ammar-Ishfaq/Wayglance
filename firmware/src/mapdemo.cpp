@@ -11,7 +11,7 @@
 // Same streets, same route, so the two renderings can be compared directly.
 //
 // Flash with:
-//   pio run -e mapdemo -t upload --upload-port /dev/cu.usbserial-0001
+//   pio run -e mapdemo -t upload
 // then open the serial monitor at 115200. The panel shows ~6 s per phase.
 
 #include <Arduino.h>

@@ -1,5 +1,5 @@
 // Temporary diagnostic: scan the I2C bus on the OLED pins and report what is present.
-// Flash with: pio run -e i2cscan -t upload --upload-port /dev/cu.usbserial-0001
+// Flash with: pio run -e i2cscan -t upload
 #include <Arduino.h>
 #include <Wire.h>
 

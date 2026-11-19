@@ -1,7 +1,7 @@
 // Temporary diagnostic: fill the whole panel white with several drivers in turn.
 // Whichever phase lights the display identifies the controller/size. Labels are avoided so the
 // test also works on a 128x32 panel where text placed low would be off-screen.
-// Flash with: pio run -e panelfill -t upload --upload-port /dev/cu.usbserial-0001
+// Flash with: pio run -e panelfill -t upload
 #include <Arduino.h>
 #include <U8g2lib.h>
 

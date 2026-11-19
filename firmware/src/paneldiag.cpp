@@ -1,6 +1,6 @@
 // Temporary diagnostic: alternate SSD1306 and SH1106 drivers on the same I2C bus.
 // Whichever phase shows a clean "1306" or "1106" identifies the panel controller.
-// Flash with: pio run -e paneldiag -t upload --upload-port /dev/cu.usbserial-0001
+// Flash with: pio run -e paneldiag -t upload
 #include <Arduino.h>
 #include <U8g2lib.h>
 

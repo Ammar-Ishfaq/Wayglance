@@ -104,17 +104,25 @@ Part sizes vary between sellers. These three decide whether the case fits:
 | TP4056 length, including the USB-C connector | ≤ 28 mm | It sits between the side wall and the OLED pocket |
 | OLED: module top edge to top of the lit pixel area | ≈ 6.5 mm or more | The window is centred on the module. If the pixels start higher, raise `WIN_OFFSET_Y` |
 
-If anything differs, edit the parameters at the top of [`enclosure/wayglance_case.py`](enclosure/wayglance_case.py) and regenerate the STLs with FreeCAD:
+If anything differs, edit the parameters at the top of [`enclosure/wayglance_case.py`](enclosure/wayglance_case.py) and regenerate the STLs with [FreeCAD](https://www.freecad.org/) (1.0 or newer). Run from the repo root:
 
 ```
-/Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd hardware/enclosure/wayglance_case.py
+freecadcmd hardware/enclosure/wayglance_case.py
 ```
 
 Then check the fit. [`enclosure/wayglance_assembly.py`](enclosure/wayglance_assembly.py) places every part in the case, reports any collisions and the tightest gaps, and renders the images in [`enclosure/preview/`](enclosure/preview/). Edit the part sizes at its top to match yours:
 
 ```
-/Applications/FreeCAD.app/Contents/Resources/bin/freecad hardware/enclosure/wayglance_assembly.py
+freecad hardware/enclosure/wayglance_assembly.py
 ```
+
+`freecadcmd` is FreeCAD's command-line version and only prints the collision check; `freecad` opens the GUI and also saves the renders. If your shell can't find them, add FreeCAD's `bin` folder to your `PATH` or type the full path. It is usually:
+
+| OS | FreeCAD `bin` folder |
+|---|---|
+| Windows | `C:\Program Files\FreeCAD 1.0\bin\` (`freecadcmd.exe`, `freecad.exe`) |
+| macOS | `/Applications/FreeCAD.app/Contents/Resources/bin/` |
+| Linux | Already on `PATH` when installed from a package manager |
 
 ### Printing
 

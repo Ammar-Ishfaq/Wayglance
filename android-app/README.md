@@ -39,6 +39,8 @@ key and allows commercial use.
 See [`../docs/COMMERCIAL_SAFETY.md`](../docs/COMMERCIAL_SAFETY.md).
 
 ## Setup
+Commands below use `./gradlew` (macOS/Linux). On Windows use `gradlew.bat` instead.
+
 1. Open `android-app/` in Android Studio (or run `./gradlew assembleDebug`).
 2. Run on a device with location permission and internet.
 3. Flash the firmware in `../firmware/` with the env for your panel and note the NodeMCU IP shown

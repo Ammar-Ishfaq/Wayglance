@@ -1,7 +1,8 @@
 """Wayglance enclosure: case + two swappable lids, exported as STL.
 
 Run with FreeCAD's command-line tool (from the repo root):
-  /Applications/FreeCAD.app/Contents/Resources/bin/freecadcmd hardware/enclosure/wayglance_case.py
+  freecadcmd hardware/enclosure/wayglance_case.py
+See hardware/README.md if freecadcmd isn't on PATH.
 
 Coordinates: X = width, Y = height, Z = depth. The case's front face (OLED window) is at Z = 0,
 so the case prints front-face down. Lids print flat, inner face down.

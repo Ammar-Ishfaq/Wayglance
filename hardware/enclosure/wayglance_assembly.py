@@ -2,8 +2,8 @@
 
 Does NOT regenerate the enclosure; it loads the existing STLs. Run with the FreeCAD GUI
 (from the repo root) to get coloured renders and an .FCStd you can rotate:
-  /Applications/FreeCAD.app/Contents/Resources/bin/freecad hardware/enclosure/wayglance_assembly.py
-With freecadcmd it only runs the collision check.
+  freecad hardware/enclosure/wayglance_assembly.py
+With freecadcmd it only runs the collision check. See hardware/README.md if freecad isn't on PATH.
 
 Part sizes are typical values (same ones the case was designed around). Measure yours and edit.
 Coordinates match the case: X width, Y height (top = OLED side), Z depth (front face at Z = 0).
