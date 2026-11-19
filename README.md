@@ -26,6 +26,8 @@ The **OLED view** tile on the map decodes the exact bytes that are sent, so it s
 
 Not sure which panel you have? Flash the `panelfill` env: the phase that lights the whole screen identifies it. If the default build shows a shifted or noisy image, it is an SH1106.
 
+**Building the device:** parts list, battery wiring, the 3D-printable enclosure and assembly steps are in [`hardware/README.md`](hardware/README.md).
+
 ## Architecture
 - `android-app/` - Kotlin + Compose app: routing (Nominatim + OSRM), OSMDroid map with the capture box, vector-tile 1-bit renderer, foreground service, WebSocket client. See [`android-app/README.md`](android-app/README.md).
 - `firmware/` - PlatformIO firmware for NodeMCU: WiFiManager, WebSocket server on port 81, U8g2 bitmap display, text fallback. Extra envs are diagnostics (`i2cscan`, `paneldiag`, `panelfill`, `mapdemo`, `mapimage`).
