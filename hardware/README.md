@@ -143,3 +143,13 @@ freecad hardware/enclosure/wayglance_assembly.py
 6. Hot-glue the switch from inside so its lever sticks out through the slot.
 7. Wire everything as in the table. Leave the NodeMCU's wires long enough to fold it over as the back layer.
 8. Lay the NodeMCU on top, behind the OLED, and screw on the lid of your choice.
+
+## License
+
+Copyright (C) 2026 Ammar Ishfaq
+
+The hardware design in this folder (enclosure CAD scripts, STL files, renders and this guide) is licensed under the [CERN Open Hardware Licence v2, Strongly Reciprocal](LICENSE) (CERN-OHL-S-2.0). You may build, modify, share and sell it, but modified designs you share, and devices you distribute, must come with the design source under the same licence.
+
+Source location: https://github.com/Ammar-Ishfaq/Wayglance/tree/main/hardware
+
+The app and firmware are licensed separately under GPL-3.0 (see the [main README](../README.md#license)).

@@ -68,6 +68,8 @@ Copyright (C) 2026 Ammar Ishfaq
 
 This project (Android app, firmware and tools) is licensed under the **GNU General Public License v3.0**. See [`LICENSE`](LICENSE).
 
+The hardware design in [`hardware/`](hardware/) (enclosure CAD, STL files and the wiring guide) is licensed under the **CERN Open Hardware Licence v2, Strongly Reciprocal (CERN-OHL-S-2.0)**, the hardware counterpart of the GPL. See [`hardware/LICENSE`](hardware/LICENSE).
+
 You may use, modify and redistribute it, including commercially, but any distributed copy or derivative (modified app builds, firmware binaries, forks) must be released under GPL-3.0 with its full source code. It cannot be relicensed or shipped as a closed-source product.
 
 Map data is separate: © OpenStreetMap contributors under the ODbL, see [`docs/ATTRIBUTION.md`](docs/ATTRIBUTION.md).
