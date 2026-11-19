@@ -44,7 +44,7 @@ fun MainTabsScreen(
             // The map runs edge to edge with its own header in the route card.
             if (selectedTab != MAP_TAB) {
                 TopAppBar(
-                    title = { Text("Wayglance") },
+                    title = { Text(tabs[selectedTab].first) },
                     actions = { ConnectionPill(state, Modifier.padding(end = 16.dp)) }
                 )
             }

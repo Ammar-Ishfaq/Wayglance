@@ -109,7 +109,6 @@ import androidx.compose.material.icons.filled.TurnLeft
 import androidx.compose.material.icons.filled.TurnRight
 import androidx.compose.material.icons.filled.UTurnLeft
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -150,6 +149,17 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ammarishfaq.wayglance.core.common.Constants
 import com.ammarishfaq.wayglance.data.local.TileSourceFactory
 import com.ammarishfaq.wayglance.domain.model.PanelType
+import com.ammarishfaq.wayglance.domain.model.Place
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Cancel
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
 import com.ammarishfaq.wayglance.domain.nav.NavInfo
 import com.ammarishfaq.wayglance.domain.nav.NavPosition
 import com.ammarishfaq.wayglance.service.WayglanceService
@@ -661,38 +671,29 @@ fun PreviewScreenContent(
             onDismissRequest = { showSheet = false },
             sheetState = sheetState
         ) {
+            // Focus the search field as soon as the sheet opens, so the keyboard comes up with it.
+            val searchFocus = remember { FocusRequester() }
+            val keyboard = LocalSoftwareKeyboardController.current
+            LaunchedEffect(Unit) {
+                withFrameNanos { }
+                runCatching { searchFocus.requestFocus() }
+                keyboard?.show()
+            }
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(16.dp),
+                    .padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    if (target == FieldTarget.START) "Choose start" else "Choose destination",
-                    style = MaterialTheme.typography.titleLarge
-                )
-                if (target == FieldTarget.START) {
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.useMyLocationAsStart()
-                            showSheet = false
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Use my location") }
-                }
-                OutlinedButton(
-                    onClick = {
-                        showSheet = false
-                        picking = true
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { ButtonContent(Icons.Filled.Place, "Choose on map") }
-                if (target == FieldTarget.END) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        "Tip: long-press the map to drop a destination.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        if (target == FieldTarget.START) "Choose start" else "Choose destination",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f)
                     )
+                    IconButton(onClick = { showSheet = false }) {
+                        Icon(Icons.Filled.Close, contentDescription = "Close")
+                    }
                 }
                 OutlinedTextField(
                     value = query,
@@ -700,29 +701,140 @@ fun PreviewScreenContent(
                         query = it
                         viewModel.search(it)
                     },
-                    label = { Text("Search a place") },
-                    modifier = Modifier.fillMaxWidth()
+                    placeholder = { Text("Search a street, place or landmark") },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = {
+                                query = ""
+                                viewModel.search("")
+                            }) { Icon(Icons.Filled.Cancel, contentDescription = "Clear") }
+                        }
+                    },
+                    singleLine = true,
+                    shape = CircleShape,
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(searchFocus)
                 )
+                if (target == FieldTarget.START) {
+                    SheetAction(Icons.Filled.MyLocation, "Use my location", "Start from where you are now") {
+                        viewModel.useMyLocationAsStart()
+                        showSheet = false
+                    }
+                }
+                SheetAction(
+                    Icons.Filled.Place,
+                    "Choose on map",
+                    if (target == FieldTarget.END) "Or long-press the map to drop a destination"
+                    else "Drop a pin at the map centre"
+                ) {
+                    showSheet = false
+                    picking = true
+                }
                 if (viewModel.searching) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
-                LazyColumn(modifier = Modifier.height(240.dp)) {
+                if (viewModel.results.isNotEmpty()) {
+                    Text(
+                        "Results",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 4.dp)
+                    )
+                }
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 320.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     items(viewModel.results) { place ->
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 4.dp)
-                                .clickable {
-                                    if (target == FieldTarget.START) viewModel.chooseStart(place)
-                                    else viewModel.chooseEnd(place)
-                                    showSheet = false
-                                }
-                        ) {
-                            Text(place.displayName, modifier = Modifier.padding(12.dp), maxLines = 2)
+                        SearchResultCard(place) {
+                            if (target == FieldTarget.START) viewModel.chooseStart(place)
+                            else viewModel.chooseEnd(place)
+                            showSheet = false
                         }
                     }
                 }
                 Spacer(Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+/** A tappable row in the place sheet: icon, title, hint and a chevron. */
+@Composable
+private fun SheetAction(icon: ImageVector, title: String, hint: String, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleSmall)
+                Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+}
+
+/** A search result: the place name, with the rest of the address on a grey second line. */
+@Composable
+private fun SearchResultCard(place: Place, onClick: () -> Unit) {
+    val name = place.displayName.substringBefore(',').trim()
+    val address = place.displayName.substringAfter(',', "").trim()
+    Surface(
+        onClick = onClick,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                shape = CircleShape,
+                color = MaterialTheme.colorScheme.primaryContainer,
+                modifier = Modifier.size(36.dp)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        Icons.Filled.Place,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (address.isNotEmpty()) {
+                    Text(
+                        address,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
