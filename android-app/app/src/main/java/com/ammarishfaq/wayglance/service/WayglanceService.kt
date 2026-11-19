@@ -1,6 +1,5 @@
 package com.ammarishfaq.wayglance.service
 
-import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,7 +9,6 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
-import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import com.ammarishfaq.wayglance.core.common.Constants
@@ -27,11 +25,8 @@ import android.os.SystemClock
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
 import com.ammarishfaq.wayglance.domain.session.NavigationController
 import com.ammarishfaq.wayglance.domain.session.OledPreviewStore
-import com.google.android.gms.location.LocationCallback
-import com.google.android.gms.location.LocationRequest
-import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
+import android.location.Location
+import com.ammarishfaq.wayglance.data.location.DeviceLocation
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -62,24 +57,21 @@ class WayglanceService : Service() {
     private var guardJob: Job? = null
     private val routeGuard = RouteGuard()
     private var lastRerouteAt = Long.MIN_VALUE / 2
-    private lateinit var fusedLocationClient: com.google.android.gms.location.FusedLocationProviderClient
+    private lateinit var deviceLocation: DeviceLocation
 
     private var lastBearing = 0f
 
-    private val locationCallback = object : LocationCallback() {
-        override fun onLocationResult(result: LocationResult) {
-            val location = result.lastLocation ?: return
-            // Keep the last real heading when standing still, so the OLED arrow doesn't snap north.
-            if (location.hasBearing()) lastBearing = location.bearing
-            controller.updateLocation(
-                NavPosition(
-                    lat = location.latitude,
-                    lon = location.longitude,
-                    speedKmh = location.speed * 3.6,
-                    heading = lastBearing
-                )
+    private fun onLocation(location: Location) {
+        // Keep the last real heading when standing still, so the OLED arrow doesn't snap north.
+        if (location.hasBearing()) lastBearing = location.bearing
+        controller.updateLocation(
+            NavPosition(
+                lat = location.latitude,
+                lon = location.longitude,
+                speedKmh = location.speed * 3.6,
+                heading = lastBearing
             )
-        }
+        )
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -87,7 +79,7 @@ class WayglanceService : Service() {
     override fun onCreate() {
         super.onCreate()
         createChannel()
-        fusedLocationClient = LocationServices.getFusedLocationProviderClient(this)
+        deviceLocation = DeviceLocation(this)
         startForegroundCompat(buildNotification("Starting…"))
     }
 
@@ -111,7 +103,7 @@ class WayglanceService : Service() {
         loopJob = null
         guardJob = null
         scope.cancel()
-        runCatching { fusedLocationClient.removeLocationUpdates(locationCallback) }
+        deviceLocation.stop()
         socket.disconnect()
         renderer.release()
         controller.setActive(false)
@@ -239,14 +231,8 @@ class WayglanceService : Service() {
         }
     }
 
-    @SuppressLint("MissingPermission")
     private fun startLocationUpdates() {
-        val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 1000L)
-            .setMinUpdateIntervalMillis(1000L)
-            .build()
-        try {
-            fusedLocationClient.requestLocationUpdates(request, locationCallback, Looper.getMainLooper())
-        } catch (e: SecurityException) {
+        if (!deviceLocation.start(1000L, ::onLocation)) {
             controller.setStatus("Location permission required")
         }
     }

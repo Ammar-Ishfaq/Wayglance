@@ -80,7 +80,6 @@ import com.ammarishfaq.wayglance.ui.theme.WayglanceTheme
 import android.content.Context
 import android.widget.Toast
 import android.content.pm.PackageManager
-import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
@@ -158,11 +157,7 @@ import com.ammarishfaq.wayglance.ui.screens.oled.OledViewModel
 import com.ammarishfaq.wayglance.ui.screens.oled.PanelOff
 import com.ammarishfaq.wayglance.ui.screens.oled.frameToImageBitmap
 import com.ammarishfaq.wayglance.ui.screens.settings.SettingsViewModel
-import com.google.android.gms.location.LocationCallback
-import com.google.android.gms.location.LocationRequest
-import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.LocationServices
-import com.google.android.gms.location.Priority
+import com.ammarishfaq.wayglance.data.location.DeviceLocation
 import kotlin.math.hypot
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
@@ -278,7 +273,7 @@ fun PreviewScreenContent(
         }
     }
 
-    val fused = remember { LocationServices.getFusedLocationProviderClient(context) }
+    val deviceLocation = remember { DeviceLocation(context) }
     var centered by remember { mutableStateOf(false) }
     var myLocationMarker by remember { mutableStateOf<Marker?>(null) }
     var lastBearing by remember { mutableStateOf(0f) }
@@ -301,40 +296,30 @@ fun PreviewScreenContent(
         if (!granted) {
             onDispose { }
         } else {
-            val request = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 2000L)
-                .setMinUpdateIntervalMillis(1000L)
-                .build()
-            val callback = object : LocationCallback() {
-                override fun onLocationResult(result: LocationResult) {
-                    val location = result.lastLocation ?: return
-                    if (location.hasBearing()) lastBearing = location.bearing
-                    viewModel.onLocation(location.latitude, location.longitude, location.speed * 3.6, lastBearing)
-                    val point = GeoPoint(location.latitude, location.longitude)
-                    val marker = myLocationMarker ?: Marker(mapView).apply {
-                        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                        title = "You"
-                    }.also {
-                        mapView.overlays.add(it)
-                        myLocationMarker = it
-                    }
-                    styleMyLocation(marker, viewModel.navigating.value)
-                    marker.position = point
-                    mapView.invalidate()
-                    if (viewModel.navigating.value) {
-                        mapView.controller.animateTo(point)
-                    } else if (!centered) {
-                        mapView.controller.setZoom(16.0)
-                        mapView.controller.setCenter(point)
-                        centered = true
-                    }
+            // Returns false if permission was revoked between the check and the request.
+            deviceLocation.start(2000L) { location ->
+                if (location.hasBearing()) lastBearing = location.bearing
+                viewModel.onLocation(location.latitude, location.longitude, location.speed * 3.6, lastBearing)
+                val point = GeoPoint(location.latitude, location.longitude)
+                val marker = myLocationMarker ?: Marker(mapView).apply {
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    title = "You"
+                }.also {
+                    mapView.overlays.add(it)
+                    myLocationMarker = it
+                }
+                styleMyLocation(marker, viewModel.navigating.value)
+                marker.position = point
+                mapView.invalidate()
+                if (viewModel.navigating.value) {
+                    mapView.controller.animateTo(point)
+                } else if (!centered) {
+                    mapView.controller.setZoom(16.0)
+                    mapView.controller.setCenter(point)
+                    centered = true
                 }
             }
-            try {
-                fused.requestLocationUpdates(request, callback, Looper.getMainLooper())
-            } catch (e: SecurityException) {
-                // Permission was revoked between check and request.
-            }
-            onDispose { fused.removeLocationUpdates(callback) }
+            onDispose { deviceLocation.stop() }
         }
     }
 
