@@ -37,6 +37,9 @@ navigationEditorDebugOutput/
 .vscode/launch.json
 .vscode/ipch
 
+# Local AI assistant notes
+.commandcode/
+
 # Logs
 *.log
 
