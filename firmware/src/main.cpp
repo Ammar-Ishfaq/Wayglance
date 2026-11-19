@@ -43,6 +43,29 @@ static const uint8_t EEPROM_MAGIC[2] = {'W', 'G'};
 static char pairCode[7];
 static bool authed[WEBSOCKETS_SERVER_CLIENT_MAX];
 
+// Brute-force guard, shared by the app pairing check and OTA: after MAX_FAILED_TRIES wrong codes
+// every attempt is refused for LOCKOUT_MS. That turns guessing all 900,000 codes from hours into
+// months. While locked, the WebSocket replies "locked" without checking the code and OTA is not
+// serviced at all.
+static const uint8_t MAX_FAILED_TRIES = 5;
+static const unsigned long LOCKOUT_MS = 60000;
+static uint8_t failedTries = 0;
+static unsigned long lockedUntil = 0;
+static bool lockedOut = false;
+
+static bool isLockedOut() {
+  if (lockedOut && (long)(millis() - lockedUntil) >= 0) lockedOut = false;
+  return lockedOut;
+}
+
+static void recordFailedTry() {
+  if (++failedTries < MAX_FAILED_TRIES) return;
+  failedTries = 0;
+  lockedOut = true;
+  lockedUntil = millis() + LOCKOUT_MS;
+  Serial.println("Too many wrong pairing codes, locked for 60 s");
+}
+
 static void loadPairCode() {
   EEPROM.begin(8);
   uint32_t code = 0;
@@ -384,10 +407,15 @@ void webSocketEvent(uint8_t num, WStype_t type, uint8_t *payload, size_t length)
       if (error) return;
       if (doc["type"] == "hello") {
         const char *key = doc["key"] | "";
-        if (num < WEBSOCKETS_SERVER_CLIENT_MAX && strcmp(key, pairCode) == 0) {
+        if (isLockedOut()) {
+          webSocket.sendTXT(num, "{\"type\":\"ack\",\"status\":\"locked\"}");
+          webSocket.disconnect(num);
+        } else if (num < WEBSOCKETS_SERVER_CLIENT_MAX && strcmp(key, pairCode) == 0) {
+          failedTries = 0;
           authed[num] = true;
           webSocket.sendTXT(num, "{\"type\":\"ack\",\"status\":\"ok\"}");
         } else {
+          recordFailedTry();
           Serial.printf("[%u] Wrong pairing code\n", num);
           webSocket.sendTXT(num, "{\"type\":\"ack\",\"status\":\"unauthorized\"}");
           webSocket.disconnect(num);
@@ -458,6 +486,9 @@ void setup() {
   ArduinoOTA.setHostname(HOSTNAME);
   ArduinoOTA.setPassword(pairCode);
   ArduinoOTA.onStart([]() { showBoot("Wayglance", "Updating firmware", "Keep power on"); });
+  ArduinoOTA.onError([](ota_error_t error) {
+    if (error == OTA_AUTH_ERROR) recordFailedTry();
+  });
   ArduinoOTA.begin();
   MDNS.addService("wayglance", "tcp", 81);
 
@@ -471,7 +502,7 @@ void setup() {
 }
 
 void loop() {
-  ArduinoOTA.handle();
+  if (!isLockedOut()) ArduinoOTA.handle();
   MDNS.update();
   webSocket.loop();
   if (hasMap && (millis() - lastMapMs > 20000)) {

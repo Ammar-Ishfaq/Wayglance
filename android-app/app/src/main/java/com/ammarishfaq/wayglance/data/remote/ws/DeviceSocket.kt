@@ -69,6 +69,7 @@ class DeviceSocket @Inject constructor() {
                 when (ackStatus(text)) {
                     "ok" -> _state.value = ConnectionState.Connected(host, port)
                     "unauthorized" -> _state.value = ConnectionState.Error(WRONG_CODE)
+                    "locked" -> _state.value = ConnectionState.Error(LOCKED)
                 }
             }
 
@@ -85,7 +86,8 @@ class DeviceSocket @Inject constructor() {
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
                 if (stale()) return
                 // Keep a pairing error visible instead of overwriting it with "disconnected".
-                if (_state.value != ConnectionState.Error(WRONG_CODE)) {
+                val state = _state.value
+                if (state != ConnectionState.Error(WRONG_CODE) && state != ConnectionState.Error(LOCKED)) {
                     _state.value = ConnectionState.Disconnected
                 }
             }
@@ -111,6 +113,7 @@ class DeviceSocket @Inject constructor() {
 
     companion object {
         const val WRONG_CODE = "Wrong pairing code (shown on the OLED)"
+        const val LOCKED = "Too many wrong codes. Wait a minute and try again"
 
         fun helloJson(pairingCode: String): String =
             JSONObject()

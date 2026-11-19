@@ -74,6 +74,9 @@ panel. Until a client's `hello` carries that code, the device ignores its frames
 - App to device, first message after connecting: `{"type":"hello","device":"android","ver":2,"key":"123456"}`
 - Device to app, code accepted: `{"type":"ack","status":"ok"}`
 - Device to app, wrong code: `{"type":"ack","status":"unauthorized"}`, then the device closes the socket
+- Device to app, locked out: `{"type":"ack","status":"locked"}`, then the device closes the socket. After
+  5 wrong codes (from the app or OTA, counted together) every attempt is refused for 60 s without
+  checking the code, and OTA is not serviced during that time.
 - To clear map and show text: `{"type":"clear_map"}`
 - Keepalive via WebSocket ping/pong
 
