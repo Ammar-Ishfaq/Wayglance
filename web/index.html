@@ -1,0 +1,249 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Wayglance Flasher</title>
+  <meta name="description" content="Install the Wayglance firmware on a NodeMCU (ESP8266) straight from your browser, and get the Android app.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap" rel="stylesheet">
+  <script type="module" src="https://unpkg.com/esp-web-tools@10.4.0/dist/web/install-button.js?module"></script>
+  <style>
+    /* Palette from the app's design system (android-app/.../ui/theme/Color.kt). */
+    :root {
+      --primary: #0B6E99;
+      --on-primary: #FFFFFF;
+      --primary-container: #E1F3FB;
+      --on-primary-container: #042D40;
+      --bg: #FFFFFF;
+      --surface: #F5F8FA;
+      --surface-high: #EAEFF2;
+      --text: #191C1E;
+      --text-muted: #40484C;
+      --outline: #C0C8CD;
+      --accent: #00C8FF;
+      --warning-bg: #FFDF9A;
+      --warning-text: #261A00;
+      --oled-screen: #05080A;
+      --oled-bezel: #1E262C;
+      color-scheme: light;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --primary: #56C0E8;
+        --on-primary: #00354C;
+        --primary-container: #074E6F;
+        --on-primary-container: #BEE8FA;
+        --bg: #101416;
+        --surface: #191E21;
+        --surface-high: #23292D;
+        --text: #E1E3E5;
+        --text-muted: #BFC8CD;
+        --outline: #3F484C;
+        --warning-bg: #5C4300;
+        --warning-text: #FFDF9A;
+        color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --primary: #56C0E8;
+      --on-primary: #00354C;
+      --primary-container: #074E6F;
+      --on-primary-container: #BEE8FA;
+      --bg: #101416;
+      --surface: #191E21;
+      --surface-high: #23292D;
+      --text: #E1E3E5;
+      --text-muted: #BFC8CD;
+      --outline: #3F484C;
+      --warning-bg: #5C4300;
+      --warning-text: #FFDF9A;
+      color-scheme: dark;
+    }
+
+    * { box-sizing: border-box; }
+    html { -webkit-text-size-adjust: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font: 16px/1.55 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 40px 16px 64px; }
+    a { color: var(--primary); }
+    code, .mono { font-family: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; font-size: 0.92em; }
+
+    header { display: flex; gap: 20px; align-items: center; margin-bottom: 36px; }
+    .oled {
+      flex: none;
+      width: 128px; height: 64px;
+      background: var(--oled-screen);
+      border: 6px solid var(--oled-bezel);
+      border-radius: 8px;
+      box-sizing: content-box;
+      display: grid; place-items: center;
+      color: #fff;
+      font: 600 13px/1 "JetBrains Mono", monospace;
+      letter-spacing: 0.5px;
+      image-rendering: pixelated;
+    }
+    .oled span { border: 1px solid #fff; padding: 6px 8px; }
+    h1 { margin: 0; font-size: 30px; line-height: 1.15; letter-spacing: -0.4px; }
+    .lede { margin: 6px 0 0; color: var(--text-muted); }
+    .version { display: inline-block; margin-top: 8px; padding: 2px 8px; border-radius: 999px;
+               background: var(--primary-container); color: var(--on-primary-container); font-size: 13px; }
+
+    .notice { background: var(--warning-bg); color: var(--warning-text); border-radius: 12px;
+              padding: 12px 16px; margin: 0 0 24px; }
+    .notice[hidden] { display: none; }
+
+    section.step { background: var(--surface); border-radius: 16px; padding: 20px; margin-bottom: 16px; }
+    .step h2 { display: flex; gap: 12px; align-items: center; margin: 0 0 10px; font-size: 18px; }
+    .num { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center;
+           background: var(--primary); color: var(--on-primary); font-size: 14px; font-weight: 700; }
+    .step p { margin: 8px 0; }
+    .step ul { margin: 8px 0; padding-left: 20px; }
+    .muted { color: var(--text-muted); font-size: 14px; }
+
+    .panels { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; margin-top: 12px; }
+    .panel { position: relative; display: block; cursor: pointer; background: var(--bg);
+             border: 2px solid var(--outline); border-radius: 12px; padding: 12px 14px; }
+    .panel input { position: absolute; opacity: 0; pointer-events: none; }
+    .panel strong { display: block; font-size: 15px; }
+    .panel small { display: block; color: var(--text-muted); font-size: 13px; margin-top: 2px; }
+    .panel:has(input:checked) { border-color: var(--primary); background: var(--primary-container); }
+    .panel:has(input:checked) small { color: var(--on-primary-container); }
+    .panel:has(input:focus-visible) { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .panel.diag { border-style: dashed; }
+
+    .install { margin-top: 14px; }
+    .btn { display: inline-flex; align-items: center; gap: 8px; border: 0; cursor: pointer;
+           background: var(--primary); color: var(--on-primary); font: 600 16px Inter, sans-serif;
+           padding: 12px 22px; border-radius: 999px; text-decoration: none; }
+    .btn:hover { filter: brightness(1.08); }
+    .btn.secondary { background: var(--surface-high); color: var(--text); }
+    .chosen { margin-top: 10px; font-size: 14px; color: var(--text-muted); }
+
+    footer { margin-top: 32px; color: var(--text-muted); font-size: 13px; }
+    footer p { margin: 6px 0; }
+
+    @media (max-width: 520px) {
+      header { flex-direction: column; align-items: flex-start; }
+      h1 { font-size: 26px; }
+    }
+  </style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="oled" aria-hidden="true"><span>&lt; 150m</span></div>
+    <div>
+      <h1>Wayglance firmware flasher</h1>
+      <p class="lede">Install the firmware on a NodeMCU (ESP8266) straight from your browser. No PlatformIO or Arduino IDE needed.</p>
+      <span class="version" id="version">Firmware version loading…</span>
+    </div>
+  </header>
+
+  <p class="notice" id="browser-notice" hidden>
+    Your browser can't talk to USB devices. Open this page in <strong>Chrome</strong> or <strong>Edge</strong> on a desktop or laptop
+    (Windows, macOS, Linux or ChromeOS). Firefox and Safari don't support Web Serial.
+  </p>
+
+  <section class="step">
+    <h2><span class="num">1</span>Plug in the board</h2>
+    <p>Connect the NodeMCU to this computer with a USB <strong>data</strong> cable. Some cheap cables only carry power, and the board won't show up with them.</p>
+    <p class="muted">If no port appears in step 3, install the USB driver for your board:
+      v3 "LoLin" boards use the <a href="https://www.wch-ic.com/downloads/CH341SER_EXE.html" rel="noopener">CH340 driver</a>,
+      v2 "Amica" boards use the <a href="https://www.silabs.com/developers/usb-to-uart-bridge-vcp-drivers" rel="noopener">CP210x driver</a>.
+      Close any serial monitor that is using the port.</p>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">2</span>Pick your OLED panel</h2>
+    <p>Choose the panel wired to the board (SDA = D2, SCL = D1, 3V3). Then select the same panel in the app under <em>Settings → OLED panel</em>.</p>
+    <div class="panels" role="radiogroup" aria-label="OLED panel">
+      <label class="panel">
+        <input type="radio" name="panel" value="nodemcuv2" checked>
+        <strong>0.96" 128×64 SSD1306</strong>
+        <small>The common default. App: 1-bit 128×64</small>
+      </label>
+      <label class="panel">
+        <input type="radio" name="panel" value="nodemcuv2_sh1106">
+        <strong>0.96" / 1.3" 128×64 SH1106</strong>
+        <small>Use if SSD1306 looks shifted or noisy</small>
+      </label>
+      <label class="panel">
+        <input type="radio" name="panel" value="nodemcuv2_128x32">
+        <strong>0.91" 128×32 SSD1306</strong>
+        <small>The thin strip. App: 1-bit 128×32</small>
+      </label>
+      <label class="panel">
+        <input type="radio" name="panel" value="nodemcuv2_ssd1327">
+        <strong>1.5" 128×128 SSD1327</strong>
+        <small>Greyscale. App: Grey 128×128</small>
+      </label>
+      <label class="panel diag">
+        <input type="radio" name="panel" value="paneldiag">
+        <strong>Not sure? Panel test</strong>
+        <small>Shows “1306” then “1106”. The clean one is your panel. Reflash afterwards.</small>
+      </label>
+    </div>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">3</span>Install</h2>
+    <p>Click the button, choose the board's serial port, then <em>Install</em>. It takes about a minute.
+       If it can't connect, hold the board's <strong>FLASH</strong> button while you click Install.</p>
+    <div class="install">
+      <esp-web-install-button id="installer" manifest="firmware/manifest-nodemcuv2.json">
+        <button slot="activate" class="btn">Connect &amp; install</button>
+        <span slot="unsupported">Use Chrome or Edge on a desktop to install.</span>
+        <span slot="not-allowed">This page must be opened over HTTPS to use USB.</span>
+      </esp-web-install-button>
+      <div class="chosen" id="chosen" aria-live="polite"></div>
+    </div>
+    <p class="muted">Erasing the device on install also resets its saved WiFi network and creates a new pairing code.</p>
+  </section>
+
+  <section class="step">
+    <h2><span class="num">4</span>Set up WiFi and the app</h2>
+    <ul>
+      <li>On first boot the board opens the <code>Wayglance-AP</code> WiFi network. Its password (<code>wg</code> + the 6-digit pairing code) is shown on the OLED.</li>
+      <li>Join it, open <code>192.168.4.1</code> and enter your WiFi details.</li>
+      <li>Install the Android app, tap <em>Find device on WiFi</em> on the Connect screen and enter the pairing code.</li>
+    </ul>
+    <p style="margin-top:14px; display:flex; flex-wrap:wrap; gap:10px;">
+      <a class="btn" href="https://github.com/Ammar-Ishfaq/Wayglance/releases/latest/download/wayglance.apk">Download the Android app (APK)</a>
+      <a class="btn secondary" href="https://github.com/Ammar-Ishfaq/Wayglance">Source on GitHub</a>
+    </p>
+  </section>
+
+  <footer>
+    <p>Wayglance is free software: the app and firmware are GPL-3.0, the hardware design is CERN-OHL-S-2.0.</p>
+    <p>Map data © OpenStreetMap contributors. Vector tiles: OpenFreeMap © OpenMapTiles.
+       Flashing by <a href="https://esphome.github.io/esp-web-tools/" rel="noopener">ESP Web Tools</a>.</p>
+  </footer>
+</main>
+
+<script>
+  const installer = document.getElementById('installer');
+  const chosen = document.getElementById('chosen');
+
+  function update() {
+    const input = document.querySelector('input[name="panel"]:checked');
+    installer.setAttribute('manifest', `firmware/manifest-${input.value}.json`);
+    chosen.textContent = 'Selected: ' + input.closest('label').querySelector('strong').textContent;
+  }
+  document.querySelectorAll('input[name="panel"]').forEach((el) => el.addEventListener('change', update));
+  update();
+
+  if (!('serial' in navigator)) document.getElementById('browser-notice').hidden = false;
+
+  fetch('firmware/manifest-nodemcuv2.json')
+    .then((r) => (r.ok ? r.json() : Promise.reject()))
+    .then((m) => { document.getElementById('version').textContent = 'Firmware ' + m.version; })
+    .catch(() => { document.getElementById('version').textContent = 'Firmware not published yet'; });
+</script>
+</body>
+</html>

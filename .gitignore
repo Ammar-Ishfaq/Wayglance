@@ -37,6 +37,9 @@ navigationEditorDebugOutput/
 .vscode/launch.json
 .vscode/ipch
 
+# Private notes (launch strategy etc.), kept locally only
+docs/private/
+
 # Local AI assistant notes
 .commandcode/
 
@@ -46,3 +49,9 @@ navigationEditorDebugOutput/
 # OS
 .DS_Store
 Thumbs.db
+
+# Flasher site built locally by tools/build_flasher_site.sh
+_site/
+
+# Local release output (APK, firmware, flasher site)
+dist/

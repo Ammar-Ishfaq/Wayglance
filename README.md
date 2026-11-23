@@ -35,10 +35,10 @@ Not sure which panel you have? Flash the `panelfill` env: the phase that lights 
 - `docs/` - [protocol](docs/protocol.md), [commercial safety](docs/COMMERCIAL_SAFETY.md), [attribution](docs/ATTRIBUTION.md).
 
 ## Quick Start
-1. **Firmware:** in `firmware/`, run `pio run -e <env> -t upload` with the env for your panel (table above). PlatformIO finds the USB port itself; if it picks the wrong one, add `--upload-port <port>` (e.g. `COM3` on Windows, `/dev/ttyUSB0` on Linux, `/dev/cu.usbserial-XXXX` on macOS).
+1. **Firmware:** the easiest way is the [browser flasher](https://ammar-ishfaq.github.io/Wayglance/) (desktop Chrome or Edge): plug in the board, pick your panel, click Install. To build it yourself, in `firmware/` run `pio run -e <env> -t upload` with the env for your panel (table above). PlatformIO finds the USB port itself; if it picks the wrong one, add `--upload-port <port>` (e.g. `COM3` on Windows, `/dev/ttyUSB0` on Linux, `/dev/cu.usbserial-XXXX` on macOS).
 2. **WiFi setup:** on first boot the board opens the `Wayglance-AP` network. Its password (`wg` + the 6-digit pairing code) is shown on the OLED. Join it, open `192.168.4.1` and enter your WiFi details.
 3. **Pairing code:** once on WiFi the OLED shows the board's IP and its pairing code (also printed on the serial monitor at 115200). The code is created once and kept across reboots.
-4. **Android app:** build and install from `android-app/`, grant location permission. On the Connect screen tap **Find device on WiFi** (or type the IP), enter the pairing code, and connect. Pick your panel in Settings.
+4. **Android app:** download `wayglance.apk` from the [latest release](https://github.com/Ammar-Ishfaq/Wayglance/releases/latest) (or build it from `android-app/`), grant location permission. On the Connect screen tap **Find device on WiFi** (or type the IP), enter the pairing code, and connect. Pick your panel in Settings.
 5. **Go:** plan a route on the Map tab, then **Send to OLED** or **Start navigation**. Phone and NodeMCU must be on the same WiFi, and the phone needs internet for tiles and routing.
 
 **Firmware updates over WiFi:** the upload password is the pairing code. Use `wayglance.local`, or the board's IP if `.local` names don't resolve on your network (see `platformio.ini`):
@@ -52,6 +52,8 @@ $env:PLATFORMIO_UPLOAD_FLAGS="--auth=<pairing code>"; pio run -e nodemcuv2_ota -
 ```
 
 **Release build:** put your signing details in `android-app/keystore.properties` (format in `app/build.gradle.kts`, ignored by git), then `./gradlew :app:assembleRelease` (`gradlew.bat :app:assembleRelease` on Windows). Without it the release APK is built unsigned.
+
+**Publishing a release:** set `versionName` in `android-app/app/build.gradle.kts`, then push a matching tag (`git tag v1.0.0 && git push origin v1.0.0`). The [release workflow](.github/workflows/release.yml) builds every firmware variant and the signed APK, publishes a GitHub Release, and deploys the browser flasher from [`web/`](web/) to GitHub Pages. It needs the repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`.
 
 ## Commercial Safety
 - **OSM only** - OpenStreetMap data, OSMDroid and OpenMapTiles vector tiles. No Google Maps SDK, tiles, routing or screen capture of Google Maps.
