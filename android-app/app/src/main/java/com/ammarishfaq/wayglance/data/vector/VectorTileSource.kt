@@ -4,6 +4,7 @@ import android.util.Log
 import android.util.LruCache
 import com.ammarishfaq.wayglance.core.common.Constants
 import com.ammarishfaq.wayglance.domain.repository.SettingsRepository
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -46,6 +47,8 @@ class VectorTileSource @Inject constructor(
                 val tile = cache.get(id) ?: fetch(template, id, userAgent).also { cache.put(id, it) }
                 VectorFrameRenderer.TileAt(id.zoom, id.x, id.y, tile)
             }
+        } catch (e: CancellationException) {
+            throw e
         } catch (t: Throwable) {
             Log.w(TAG, "vector tiles unavailable: ${t.message}")
             null

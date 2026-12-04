@@ -449,7 +449,7 @@ fun PreviewScreenContent(
                     setUseDataConnection(true)
                     zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
                     controller.setZoom(15.0)
-                    controller.setCenter(GeoPoint(31.5204, 74.3587))
+                    controller.setCenter(GeoPoint(Constants.FALLBACK_LAT, Constants.FALLBACK_LON))
                     minZoomLevel = 3.0
                     maxZoomLevel = 19.0
                 }
@@ -605,7 +605,7 @@ fun PreviewScreenContent(
                 val resetPoint = mePoint(viewModel)
                     ?: viewModel.route?.points?.takeIf { it.isNotEmpty() }?.let { it[it.size / 2] }
                         ?.let { GeoPoint(it.lat, it.lon) }
-                    ?: GeoPoint(31.5204, 74.3587)
+                    ?: GeoPoint(Constants.FALLBACK_LAT, Constants.FALLBACK_LON)
                 mapView.controller.animateTo(resetPoint)
             }
             MapControl(Icons.Filled.MyLocation, "Locate me", tint = MaterialTheme.colorScheme.primary) {

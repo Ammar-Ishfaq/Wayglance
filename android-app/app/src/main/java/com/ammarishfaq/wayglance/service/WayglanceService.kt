@@ -28,6 +28,7 @@ import com.ammarishfaq.wayglance.domain.session.OledPreviewStore
 import android.location.Location
 import com.ammarishfaq.wayglance.data.location.DeviceLocation
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -139,6 +140,15 @@ class WayglanceService : Service() {
                 reconnectDelay = Constants.RECONNECT_BASE_DELAY_MS
             }
 
+            // The service is only started for "Send to OLED" or while navigating, so frames are
+            // wanted by default. With the setting off, hold the frame back unless navigating.
+            if (!settings.autoSend && !controller.navigating.value) {
+                controller.setStatus("Auto-send is off")
+                updateNotification(controller.statusText.value)
+                delay(Constants.MAP_UPDATE_THROTTLE_MS)
+                continue
+            }
+
             val route = controller.route.value
             val current = controller.currentLocation.value
             try {
@@ -165,6 +175,8 @@ class WayglanceService : Service() {
                 if (frame != null) {
                     previewStore.publish(frame, instruction)
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 controller.setStatus("Render failed: ${t.message}")
             }

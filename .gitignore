@@ -37,6 +37,11 @@ navigationEditorDebugOutput/
 .vscode/launch.json
 .vscode/ipch
 
+# Python (tools/)
+__pycache__/
+*.py[cod]
+.venv/
+
 # Private notes (launch strategy etc.), kept locally only
 docs/private/
 

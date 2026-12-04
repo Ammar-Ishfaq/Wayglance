@@ -23,6 +23,7 @@ import android.os.Handler
 import android.util.Log
 import android.os.Looper
 import android.os.Message
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -83,6 +84,8 @@ class OffscreenMapRenderer @Inject constructor(
                 val tilesArrived = awaitTiles(view)
                 Log.d(TAG, "tiles ${if (tilesArrived) "arrived" else "TIMED OUT after ${TILE_WAIT_MS}ms"}")
                 drawFrame(view, settings)
+            } catch (e: CancellationException) {
+                throw e
             } catch (t: Throwable) {
                 synthetic(route, current, settings)
             }
@@ -239,8 +242,8 @@ class OffscreenMapRenderer @Inject constructor(
         canvas.drawColor(if (settings.invertDither) Color.BLACK else Color.WHITE)
 
         val points = route?.points.orEmpty()
-        val centerLat = current?.lat ?: points.getOrNull(points.size / 2)?.lat ?: 31.5204
-        val centerLon = current?.lon ?: points.getOrNull(points.size / 2)?.lon ?: 74.3587
+        val centerLat = current?.lat ?: points.getOrNull(points.size / 2)?.lat ?: Constants.FALLBACK_LAT
+        val centerLon = current?.lon ?: points.getOrNull(points.size / 2)?.lon ?: Constants.FALLBACK_LON
         val zoom = if (current != null) 16.5 else 13.5
         val center = mercator(centerLat, centerLon, zoom)
 

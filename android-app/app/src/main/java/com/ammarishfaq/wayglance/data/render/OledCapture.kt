@@ -39,7 +39,7 @@ object OledCapture {
             val mid = route.points[route.points.size / 2]
             mid.lat to mid.lon
         }
-        else -> 31.5204 to 74.3587
+        else -> Constants.FALLBACK_LAT to Constants.FALLBACK_LON
     }
 
     fun bounds(centerLat: Double, centerLon: Double, zoom: Double): LatLonBounds {

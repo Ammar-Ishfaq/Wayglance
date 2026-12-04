@@ -16,6 +16,8 @@ import com.ammarishfaq.wayglance.domain.usecase.GetRouteUseCase
 import com.ammarishfaq.wayglance.domain.usecase.ReverseGeocodeUseCase
 import com.ammarishfaq.wayglance.domain.usecase.SearchPlacesUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -90,12 +92,21 @@ class MapViewModel @Inject constructor(
         )?.let { controller.setViewport(it) }
     }
 
+    private var searchJob: Job? = null
+
+    /**
+     * Debounced so typing doesn't fire a request per keystroke. The public Nominatim server allows
+     * at most one request per second, and only the last query matters anyway.
+     */
     fun search(query: String) {
+        searchJob?.cancel()
         if (query.length < 3) {
             results = emptyList()
+            searching = false
             return
         }
-        viewModelScope.launch {
+        searchJob = viewModelScope.launch {
+            delay(SEARCH_DEBOUNCE_MS)
             searching = true
             results = runCatching { searchPlaces(query) }.getOrDefault(emptyList())
             searching = false
@@ -161,4 +172,8 @@ class MapViewModel @Inject constructor(
 
     private fun startPoint(): Pair<Double, Double>? =
         start?.let { it.lat to it.lon } ?: currentLat?.let { lat -> currentLon?.let { lon -> lat to lon } }
+
+    private companion object {
+        const val SEARCH_DEBOUNCE_MS = 400L
+    }
 }

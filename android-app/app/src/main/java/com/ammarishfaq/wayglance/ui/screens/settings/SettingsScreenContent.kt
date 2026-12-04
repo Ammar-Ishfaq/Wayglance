@@ -159,7 +159,10 @@ fun SettingsScreenContent(
             ) {
                 Switch(checked = settings.ditherMap, onCheckedChange = { viewModel.setDitherMap(it) })
             }
-            SettingRow("Auto-send while navigating", "Keeps pushing frames to the OLED while the app is in the background.") {
+            SettingRow(
+                "Auto-send while navigating",
+                "Off = only send when you tap Send to OLED. On = keep pushing frames while the app is in the background."
+            ) {
                 Switch(checked = settings.autoSend, onCheckedChange = { viewModel.setAutoSend(it) })
             }
         }
