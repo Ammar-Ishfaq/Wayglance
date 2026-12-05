@@ -1,5 +1,7 @@
 # Wayglance
 
+![Wayglance — turn-by-turn navigation on a 0.96 inch OLED](docs/design/wayglance-banner.png)
+
 Turn-by-turn navigation from Android shown on a tiny OLED driven by a NodeMCU (ESP8266), ESP32 later.
 
 ## Goal
